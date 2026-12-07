@@ -32,6 +32,7 @@ import {
   roomLimitReached,
 } from '../users/plan.js';
 import { lockPlan } from '../users/repo.js';
+import { rateLimit } from '../security/rate-limit.js';
 
 const etag = (room) => `"${room.version}"`;
 
@@ -60,6 +61,8 @@ function invalidRoom(issues) {
 export default async function roomsRoutes(app) {
   app.addHook('onRequest', requireAuth);
 
+  const createLimit = rateLimit(app.limits.roomCreate, (request) => request.userId);
+
   const createSchema = {
     tags: ['rooms'],
     summary: 'Create a room',
@@ -73,29 +76,33 @@ export default async function roomsRoutes(app) {
       '`errors`) or 403 room_limit_reached.',
     security: [{ bearerAuth: [] }],
     body: createRoomBody,
-    response: { 201: roomResponse, ...problems(400, 401, 403, 409) },
+    response: { 201: roomResponse, ...problems(400, 401, 403, 409, 429) },
   };
 
-  app.post('/v1/rooms', { schema: createSchema }, async (request, reply) => {
-    const room = await withTransaction(app.db, async (conn) => {
-      // The owner row stays locked: two creations at once cannot both pass the free limit
-      const plan = await lockPlan(conn, request.userId);
-      if (plan == null) throw new HttpProblem(401, 'unauthorized');
-      if (plan === 'free') {
-        const issues = premiumIssues(request.body);
-        if (issues.length > 0) throw premiumRequired(issues);
-        if ((await countOwnedRooms(conn, request.userId)) >= FREE_ROOM_LIMIT) {
-          throw roomLimitReached();
+  app.post(
+    '/v1/rooms',
+    { schema: createSchema, preHandler: createLimit },
+    async (request, reply) => {
+      const room = await withTransaction(app.db, async (conn) => {
+        // The owner row stays locked: two creations at once cannot both pass the free limit
+        const plan = await lockPlan(conn, request.userId);
+        if (plan == null) throw new HttpProblem(401, 'unauthorized');
+        if (plan === 'free') {
+          const issues = premiumIssues(request.body);
+          if (issues.length > 0) throw premiumRequired(issues);
+          if ((await countOwnedRooms(conn, request.userId)) >= FREE_ROOM_LIMIT) {
+            throw roomLimitReached();
+          }
         }
-      }
-      return insertRoom(conn, request.userId, request.body);
-    });
-    return reply
-      .code(201)
-      .header('etag', etag(room))
-      .header('location', `/v1/rooms/${room.id}`)
-      .send(room);
-  });
+        return insertRoom(conn, request.userId, request.body);
+      });
+      return reply
+        .code(201)
+        .header('etag', etag(room))
+        .header('location', `/v1/rooms/${room.id}`)
+        .send(room);
+    },
+  );
 
   const listSchema = {
     tags: ['rooms'],

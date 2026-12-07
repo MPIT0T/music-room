@@ -42,6 +42,10 @@ import { rateLimit } from '../security/rate-limit.js';
 export default async function roomTracksRoutes(app) {
   app.addHook('onRequest', requireAuth);
 
+  // Per user, counted before the room is even read: a refused spammer costs one Redis call
+  const addLimit = rateLimit(app.limits.trackAdd, (request) => request.userId);
+  const voteLimit = rateLimit(app.limits.vote, (request) => request.userId);
+
   function assertCanManage(room, role) {
     if (!canManage(room, role)) throw new HttpProblem(403, 'forbidden');
   }
@@ -97,17 +101,26 @@ export default async function roomTracksRoutes(app) {
     headers: locationHeaders,
     params: roomParams,
     body: addTrackBody,
-    response: { 200: queueItem, 201: queueItem, ...problems(400, 401, 403, 404) },
+    response: { 200: queueItem, 201: queueItem, ...problems(400, 401, 403, 404, 429) },
   };
 
-  app.post('/v1/rooms/:id/tracks', { schema: addSchema }, async (request, reply) => {
-    const { room, role } = await visibleRoomOr404(request);
-    assertCanVote(room, role, request);
+  app.post(
+    '/v1/rooms/:id/tracks',
+    { schema: addSchema, preHandler: addLimit },
+    async (request, reply) => {
+      const { room, role } = await visibleRoomOr404(request);
+      assertCanVote(room, role, request);
 
-    const { item, created } = await addTrack(app.db, room.id, request.body.trackId, request.userId);
-    if (created) emitRoomChanged(app.io, room, 'queue');
-    return reply.code(created ? 201 : 200).send(item);
-  });
+      const { item, created } = await addTrack(
+        app.db,
+        room.id,
+        request.body.trackId,
+        request.userId,
+      );
+      if (created) emitRoomChanged(app.io, room, 'queue');
+      return reply.code(created ? 201 : 200).send(item);
+    },
+  );
 
   const voteSchema = {
     tags: ['rooms'],
@@ -121,19 +134,23 @@ export default async function roomTracksRoutes(app) {
     params: itemParams,
     response: {
       204: z.null().describe('The caller votes for this item'),
-      ...problems(400, 401, 403, 404, 409),
+      ...problems(400, 401, 403, 404, 409, 429),
     },
   };
 
-  app.put('/v1/rooms/:id/tracks/:itemId/vote', { schema: voteSchema }, async (request, reply) => {
-    const { room, role } = await visibleRoomOr404(request);
-    assertCanVote(room, role, request);
-    const item = await itemOr404(room, request);
-    if (item.status !== 'queued') throw new HttpProblem(409, 'not_queued');
+  app.put(
+    '/v1/rooms/:id/tracks/:itemId/vote',
+    { schema: voteSchema, preHandler: voteLimit },
+    async (request, reply) => {
+      const { room, role } = await visibleRoomOr404(request);
+      assertCanVote(room, role, request);
+      const item = await itemOr404(room, request);
+      if (item.status !== 'queued') throw new HttpProblem(409, 'not_queued');
 
-    if (await vote(app.db, item.id, request.userId)) emitRoomChanged(app.io, room, 'queue');
-    return reply.code(204).send();
-  });
+      if (await vote(app.db, item.id, request.userId)) emitRoomChanged(app.io, room, 'queue');
+      return reply.code(204).send();
+    },
+  );
 
   const unvoteSchema = {
     tags: ['rooms'],
@@ -146,13 +163,13 @@ export default async function roomTracksRoutes(app) {
     params: itemParams,
     response: {
       204: z.null().describe('The caller does not vote for this item'),
-      ...problems(400, 401, 403, 404),
+      ...problems(400, 401, 403, 404, 429),
     },
   };
 
   app.delete(
     '/v1/rooms/:id/tracks/:itemId/vote',
-    { schema: unvoteSchema },
+    { schema: unvoteSchema, preHandler: voteLimit },
     async (request, reply) => {
       const { room, role } = await visibleRoomOr404(request);
       assertCanVote(room, role, request);
