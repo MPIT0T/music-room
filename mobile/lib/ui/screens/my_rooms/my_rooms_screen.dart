@@ -24,7 +24,6 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
   late final RoomService _service = widget.service ?? roomService;
   late final ProfileService _profile = widget.profile ?? profileService;
   String? _myId; // read once: a reload follows every room event
-  RoomSelection _selection = .mine;
 
   final _realtime = realtimeService;
   late final StreamSubscription<RealtimeEvent> _eventsSub;
@@ -103,21 +102,6 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
           crossAxisAlignment: .stretch,
           children: [
             Text(_error ?? 'No Error'),
-            SegmentedButton(
-              segments: [
-                ButtonSegment(value: RoomSelection.mine, label: Text('Mine')),
-                ButtonSegment(
-                  value: RoomSelection.friends,
-                  label: Text('Friends'),
-                ),
-                ButtonSegment(
-                  value: RoomSelection.public,
-                  label: Text('Public'),
-                ),
-              ],
-              selected: {_selection},
-              onSelectionChanged: (s) => setState(() => _selection = s.first),
-            ),
             const SizedBox(height: Space.md),
             Expanded(
               child: ListView.separated(
