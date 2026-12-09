@@ -32,3 +32,20 @@ export function cleanText(value, max) {
     .trim();
   return [...clean].slice(0, max).join('').trim();
 }
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const ENTITY = /&(?:(amp|lt|gt|quot|apos)|#(\d+)|#[xX]([\dA-Fa-f]+));/g;
+
+// Text a third party sends HTML-escaped (Jamendo: "Rock &amp; Roll").
+// A single pass, so "&amp;lt;" gives "&lt;", never "<". Unknown entities and code points
+// that are invalid (0, surrogates, past U+10FFFF) or invisible stay as written:
+// decoding must not let in the characters cleanText removes.
+export function decodeHtmlEntities(value) {
+  return String(value ?? '').replace(ENTITY, (entity, name, dec, hex) => {
+    if (name) return ENTITIES[name];
+    const code = dec ? Number(dec) : Number.parseInt(hex, 16);
+    if (!(code > 0 && code <= 0x10ffff) || (code >= 0xd800 && code <= 0xdfff)) return entity;
+    const char = String.fromCodePoint(code);
+    return INVISIBLE.test(char) ? entity : char;
+  });
+}

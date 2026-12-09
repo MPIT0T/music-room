@@ -59,6 +59,21 @@ test('search maps Jamendo fields to the common track shape', async () => {
   assert.equal(params.get('limit'), '5');
 });
 
+test('HTML entities in Jamendo names are decoded before reaching the database', async () => {
+  const raw = {
+    ...RAW,
+    name: 'Rock &amp; Roll Queen',
+    artist_name: 'Tom &amp; Jerry &#39;n&#x27;',
+  };
+  const { fetch } = fakeFetch(success([raw]));
+  const music = new JamendoClient({ clientId: 'abc123', fetch });
+
+  const [track] = await music.search('rock');
+
+  assert.equal(track.title, 'Rock & Roll Queen');
+  assert.equal(track.artist, "Tom & Jerry 'n'");
+});
+
 test('tracks without audio are never offered', async () => {
   const { fetch } = fakeFetch(
     success([

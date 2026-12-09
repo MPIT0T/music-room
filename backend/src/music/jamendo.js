@@ -1,15 +1,18 @@
 // Jamendo API client: the music catalog (search, track metadata, stream URLs).
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpProblem } from '../errors.js';
+import { decodeHtmlEntities } from '../validation.js';
 
 const BASE_URL = 'https://api.jamendo.com/v3.0';
 
+// Jamendo HTML-escapes names ("Rock &amp; Roll"): decoded here so the database and every client
+// get the real text. URLs are left untouched.
 export function toTrack(t) {
   return {
     provider: 'jamendo',
     providerTrackId: String(t.id),
-    title: t.name,
-    artist: t.artist_name,
+    title: decodeHtmlEntities(t.name),
+    artist: decodeHtmlEntities(t.artist_name),
     durationMs: t.duration * 1000,
     coverUrl: t.album_image || t.image || null,
   };
