@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../src/app.js';
+import { limits, MAX_SOCKET_MESSAGE_BYTES, MAX_SOCKETS_PER_USER } from '../src/security/limits.js';
 
 const okPool = { query: async () => [[{ 1: 1 }]], end: async () => {} };
 const okRedis = { ping: async () => 'PONG', quit: async () => 'OK' };
@@ -60,9 +61,30 @@ test('every route is documented: summary, description, its errors, only its own 
   }
 });
 
-test('the real-time contract is described at the top of /docs', async (t) => {
+test('the real-time contract is described at the top of /docs, every event included', async (t) => {
   const spec = await getSpec(t);
-  for (const word of ['subscribe', 'room.changed', 'room.playback']) {
+  const events = [
+    'subscribe',
+    'room.changed',
+    'room.playback',
+    'room.playback.stop',
+    'friends.changed',
+    'delegations.changed',
+  ];
+  for (const word of events) {
     assert.ok(spec.info.description.includes(word), word);
+  }
+});
+
+test('the socket limits shown at the top of /docs are the ones the server applies', async (t) => {
+  const { description } = (await getSpec(t)).info;
+  const expected = [
+    `holds ${MAX_SOCKETS_PER_USER} sockets`,
+    `opens ${limits.socketConnect.limit} per ${limits.socketConnect.windowSeconds} s`,
+    `past ${limits.socketSubscribe.limit} per ${limits.socketSubscribe.windowSeconds} s`,
+    `over ${MAX_SOCKET_MESSAGE_BYTES / 1024} KB`,
+  ];
+  for (const text of expected) {
+    assert.ok(description.includes(text), text);
   }
 });

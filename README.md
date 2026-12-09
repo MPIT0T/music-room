@@ -178,7 +178,9 @@ The address is saved on the device; "Default" goes back to the built-in value
 
 ### Socket.IO events
 
-Connect with the access token: `io(url, { auth: { token } })`. An invalid token is refused with `unauthorized`.
+Connect with the access token: `io(url, { auth: { token } })`. An invalid token is refused with `unauthorized`. Open
+sockets per account, connection and subscription rates and message size are capped (`too_many_connections`,
+`rate_limited`, `RATE_LIMITED`): the values live in `backend/src/security/limits.js` and are shown on `/docs`.
 
 Client to server:
 

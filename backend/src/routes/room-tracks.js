@@ -301,7 +301,9 @@ export default async function roomTracksRoutes(app) {
       'wants, and the playing device follows the `room.playback` event. The first owner ' +
       'device to act while no device plays becomes the playing device. The server stamps ' +
       'the state with its own time (`at`). 409 nothing_playing if no track is playing (call ' +
-      'skip first). 403 no_active_device, not_delegated, delegation_expired.',
+      'skip first). 409 device_offline if a friend acts while the playing device is offline ' +
+      '(an owner device takes over instead). 403 no_active_device, not_delegated, ' +
+      'delegation_expired.',
     security: [{ bearerAuth: [] }],
     params: roomParams,
     body: playbackBody,
