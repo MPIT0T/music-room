@@ -5,6 +5,7 @@ import 'package:music_room/ui/widgets/widgets.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/data/models/room.dart';
 import 'package:music_room/core/rooms_service.dart';
+import 'package:music_room/core/location_service.dart';
 import 'package:music_room/core/services.dart';
 
 class CreateRoomScreen extends StatefulWidget {
@@ -73,29 +74,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       _isLocating = true;
       _locationError = null;
     });
-    String? error;
     Position? position;
+    String? error;
     try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        error = 'Turn on location services on your device';
-      } else if (permission == LocationPermission.denied) {
-        error = 'Location permission denied';
-      } else if (permission == LocationPermission.deniedForever) {
-        error = 'Location permission blocked: allow it in the app settings';
-      } else {
-        position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            timeLimit: Duration(seconds: 15),
-          ),
-        );
-      }
-    } catch (_) {
-      error = 'Could not get your position, try again';
+      position = await locationService.current();
+    } on LocationFailure catch (e) {
+      error = e.message;
     }
     if (!mounted) return;
     setState(() {

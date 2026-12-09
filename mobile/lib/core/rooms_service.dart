@@ -21,6 +21,7 @@ class RoomService {
         'Private rooms and voting restrictions need a premium account.',
     'room_limit_reached':
         'Free accounts host one room at a time. Delete it or go premium.',
+    'not_found': 'This room does not exist anymore.',
     'validation_failed': 'Error validation failed',
     'network_error': 'Error network',
     'unauthorized': 'Error unauthorized',
@@ -49,6 +50,12 @@ class RoomService {
           ? null
           : {"lat": place.lat, "lng": place.lng, "radiusM": place.radiusM},
     }, auth: true);
+    return Room.fromJson(res.body);
+  });
+
+  /// One room (GET /v1/rooms/:id).
+  Future<Room> getRoom(String id) => _call(() async {
+    final res = await _api.get('/v1/rooms/$id');
     return Room.fromJson(res.body);
   });
 
