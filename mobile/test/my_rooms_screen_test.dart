@@ -24,9 +24,13 @@ Room room(
 
 class FakeRoomService implements RoomService {
   List<Room> rooms = [];
+  RoomFailure? failure;
 
   @override
-  Future<List<Room>> listRoom() async => rooms;
+  Future<List<Room>> listRoom() async {
+    if (failure != null) throw failure!;
+    return rooms;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -46,6 +50,15 @@ class FakeProfileService implements ProfileService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+Future<void> open(WidgetTester tester, FakeRoomService service) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: MyRoomsScreen(service: service, profile: FakeProfileService()),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('lists my rooms and the private ones I am invited to only', (
     tester,
@@ -56,15 +69,28 @@ void main() {
         room('r2', 'Private party', visibility: 'private'),
         room('r3', 'Public of Bob'),
       ];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MyRoomsScreen(service: service, profile: FakeProfileService()),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await open(tester, service);
 
     expect(find.text('Electro night'), findsOneWidget);
     expect(find.text('Private party'), findsOneWidget);
     expect(find.text('Public of Bob'), findsNothing);
+  });
+
+  testWidgets('says so when I have no room, with no error text', (
+    tester,
+  ) async {
+    await open(tester, FakeRoomService());
+
+    expect(find.textContaining('No room yet'), findsOneWidget);
+    expect(find.text('No Error'), findsNothing);
+  });
+
+  testWidgets('shows the error, not the empty message', (tester) async {
+    final service = FakeRoomService()
+      ..failure = const RoomFailure('network', 'Cannot reach the server');
+    await open(tester, service);
+
+    expect(find.text('Cannot reach the server'), findsOneWidget);
+    expect(find.textContaining('No room yet'), findsNothing);
   });
 }
