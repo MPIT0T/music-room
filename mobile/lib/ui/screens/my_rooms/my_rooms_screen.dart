@@ -7,25 +7,33 @@ import 'package:music_room/data/models/room.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/realtime_service.dart';
 import 'package:music_room/core/services.dart';
+import 'package:music_room/profile/profile_service.dart';
 import 'package:go_router/go_router.dart';
 
 class MyRoomsScreen extends StatefulWidget {
-  const MyRoomsScreen({super.key});
+  const MyRoomsScreen({super.key, this.service, this.profile});
+
+  final RoomService? service;
+  final ProfileService? profile;
 
   @override
   State<MyRoomsScreen> createState() => _MyRoomsScreenState();
 }
 
 class _MyRoomsScreenState extends State<MyRoomsScreen> {
-  final RoomService _service = roomService;
-  RoomSelection _selection = .mine;
+  late final RoomService _service = widget.service ?? roomService;
+  late final ProfileService _profile = widget.profile ?? profileService;
+  String? _myId; // read once: a reload follows every room event
 
   final _realtime = realtimeService;
   late final StreamSubscription<RealtimeEvent> _eventsSub;
+  late final StreamSubscription<void> _createdSub;
   Timer? _reloadTimer;
   int _lastLoad = 0;
 
   List<Room> _rooms = [];
+  bool _loaded =
+      false; // the empty message must not flash before the first answer
   String? _error;
 
   @override
@@ -35,6 +43,7 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
     _eventsSub = _realtime.events
         .where((e) => e.event == 'room.changed' || e.event == 'reconnected')
         .listen((_) => _scheduleReload());
+    _createdSub = _service.created.listen((_) => _scheduleReload());
   }
 
   @override
@@ -43,6 +52,7 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
       _realtime.unsubscribe(room.id);
     }
     _eventsSub.cancel();
+    _createdSub.cancel();
     _reloadTimer?.cancel();
     super.dispose();
   }
@@ -56,18 +66,26 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
   Future<void> _load() async {
     final load = ++_lastLoad;
     try {
-      final rooms = await _service.listRoom();
+      final visible = await _service.listRoom();
+      _myId ??= (await _profile.me()).id;
       // A newer request was sent meanwhile: its answer is the one to keep
       if (!mounted || load != _lastLoad) return;
+      // The API also returns the public rooms of the others: they are in Discover
+      final rooms = visible
+          .where((r) => r.ownerId == _myId || r.visibility != 'public')
+          .toList();
       final ids = rooms.map((room) => room.id).toSet();
       final removed = _rooms.map((room) => room.id).toSet().difference(ids);
       setState(() {
         _rooms = rooms;
+        _loaded = true;
         _error = null;
       });
       removed.forEach(_realtime.unsubscribe);
       ids.forEach(_realtime.subscribe);
     } on RoomFailure catch (e) {
+      if (mounted && load == _lastLoad) setState(() => _error = e.message);
+    } on ProfileFailure catch (e) {
       if (mounted && load == _lastLoad) setState(() => _error = e.message);
     }
   }
@@ -89,33 +107,24 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
-            Text(_error ?? 'No Error'),
-            SegmentedButton(
-              segments: [
-                ButtonSegment(value: RoomSelection.mine, label: Text('Mine')),
-                ButtonSegment(
-                  value: RoomSelection.friends,
-                  label: Text('Friends'),
-                ),
-                ButtonSegment(
-                  value: RoomSelection.public,
-                  label: Text('Public'),
-                ),
-              ],
-              selected: {_selection},
-              onSelectionChanged: (s) => setState(() => _selection = s.first),
-            ),
-            const SizedBox(height: Space.md),
+            if (_error != null) ...[
+              Text(_error!),
+              const SizedBox(height: Space.md),
+            ],
             Expanded(
-              child: ListView.separated(
-                itemCount: _rooms.length,
-                itemBuilder: (context, index) => AppRoomCard(
-                  room: _rooms[index],
-                  onTap: () => context.push('/rooms/${_rooms[index].id}'),
-                ),
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: Space.cardGap),
-              ),
+              child: _loaded && _rooms.isEmpty
+                  ? const Center(
+                      child: Text('No room yet. Create your first one!'),
+                    )
+                  : ListView.separated(
+                      itemCount: _rooms.length,
+                      itemBuilder: (context, index) => AppRoomCard(
+                        room: _rooms[index],
+                        onTap: () => context.push('/rooms/${_rooms[index].id}'),
+                      ),
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: Space.cardGap),
+                    ),
             ),
           ],
         ),

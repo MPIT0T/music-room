@@ -78,6 +78,37 @@ void main() {
     expect(body['place'], {'lat': 45.75, 'lng': 4.85, 'radiusM': 100});
   });
 
+  test('createRoom tells the lists that a room was created', () async {
+    final service = serviceAnswering((_) => json(201, createdRoom));
+    var created = 0;
+    service.created.listen((_) => created++);
+
+    await service.createRoom(
+      'Party',
+      RoomVisibility.public,
+      AccessPolicy.everyone,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(created, 1);
+  });
+
+  test('a failed createRoom tells nobody', () async {
+    final service = serviceAnswering(
+      (_) => json(403, {'code': 'room_limit_reached'}),
+    );
+    var created = 0;
+    service.created.listen((_) => created++);
+
+    await expectLater(
+      service.createRoom('Party', RoomVisibility.public, AccessPolicy.everyone),
+      throwsA(isA<RoomFailure>()),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(created, 0);
+  });
+
   test('createRoom sends no window nor place by default', () async {
     final service = serviceAnswering((_) => json(201, createdRoom));
 

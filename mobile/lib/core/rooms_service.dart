@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:music_room/core/api_client.dart';
 import 'package:music_room/data/models/room.dart';
 
@@ -15,6 +17,11 @@ class RoomService {
   RoomService({ApiClient? api}) : _api = api ?? ApiClient();
 
   final ApiClient _api;
+  final _created = StreamController<void>.broadcast();
+
+  /// Fires when this app created a room. The server sends no event for a creation yet
+  /// (nobody is subscribed to a room that does not exist), so the lists reload on this.
+  Stream<void> get created => _created.stream;
 
   static const _messages = {
     'premium_required':
@@ -50,7 +57,9 @@ class RoomService {
           ? null
           : {"lat": place.lat, "lng": place.lng, "radiusM": place.radiusM},
     }, auth: true);
-    return Room.fromJson(res.body);
+    final room = Room.fromJson(res.body);
+    _created.add(null);
+    return room;
   });
 
   /// One room (GET /v1/rooms/:id).

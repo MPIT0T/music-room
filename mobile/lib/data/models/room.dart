@@ -1,5 +1,3 @@
-enum RoomSelection { mine, friends, public }
-
 enum RoomVisibility { public, private }
 
 enum AccessPolicy {

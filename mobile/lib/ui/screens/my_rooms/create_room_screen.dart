@@ -147,150 +147,183 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         ),
         title: Text("Create your room", style: tt.titleLarge),
       ),
-      body: AppScreenBody(
-        fillHeight: true,
-        maxWidth: 480,
-        child: Column(
-          children: [
-            SegmentedButton(
-              segments: [
-                ButtonSegment(
-                  value: RoomVisibility.public,
-                  label: Text('Public'),
-                  icon: Icon(Icons.public),
-                ),
-                ButtonSegment(
-                  value: RoomVisibility.private,
-                  label: Text('Private'),
-                  icon: Icon(Icons.private_connectivity),
-                ),
-              ],
-              selected: {_visibility},
-              onSelectionChanged: (s) => setState(() => _visibility = s.first),
-            ),
-            const SizedBox(height: Space.sm),
-            AppInput(label: 'Name', controller: _name),
-            const SizedBox(height: Space.lg),
-            AppInput(label: 'Description (optional)', controller: _descritpion),
-            const SizedBox(height: Space.lg),
-            RadioGroup(
-              groupValue: _policy,
-              onChanged: (v) {
-                setState(() => _policy = v!);
-                if (v == AccessPolicy.placeTime &&
-                    _position == null &&
-                    !_isLocating) {
-                  _locate();
-                }
-              },
-              child: const Column(
+      body: Column(
+        children: [
+          // The form scrolls, the button stays at the bottom
+          Expanded(
+            child: AppScreenBody(
+              maxWidth: 480,
+              child: Column(
                 children: [
-                  RadioListTile(
-                    value: AccessPolicy.everyone,
-                    title: Text("Everyone"),
-                    subtitle: Text("Anyone who can see the room can vote"),
+                  SegmentedButton(
+                    segments: [
+                      ButtonSegment(
+                        value: RoomVisibility.public,
+                        label: Text('Public'),
+                        icon: Icon(Icons.public),
+                      ),
+                      ButtonSegment(
+                        value: RoomVisibility.private,
+                        label: Text('Private'),
+                        icon: Icon(Icons.private_connectivity),
+                      ),
+                    ],
+                    selected: {_visibility},
+                    onSelectionChanged: (s) =>
+                        setState(() => _visibility = s.first),
                   ),
-                  RadioListTile(
-                    value: AccessPolicy.invited,
-                    title: Text("Invited only"),
-                    subtitle: Text("Others can listen but not vote"),
+                  const SizedBox(height: Space.sm),
+                  AppInput(label: 'Name', controller: _name),
+                  const SizedBox(height: Space.lg),
+                  AppInput(
+                    label: 'Description (optional)',
+                    controller: _descritpion,
                   ),
-                  RadioListTile(
-                    value: AccessPolicy.placeTime,
-                    title: Text("Place and Time"),
-                    subtitle: Text(
-                      "Votes count only nearby, during a time window",
+                  const SizedBox(height: Space.lg),
+                  RadioGroup(
+                    groupValue: _policy,
+                    onChanged: (v) {
+                      setState(() => _policy = v!);
+                      if (v == AccessPolicy.placeTime &&
+                          _position == null &&
+                          !_isLocating) {
+                        _locate();
+                      }
+                    },
+                    child: const Column(
+                      children: [
+                        RadioListTile(
+                          value: AccessPolicy.everyone,
+                          title: Text("Everyone"),
+                          subtitle: Text(
+                            "Anyone who can see the room can vote",
+                          ),
+                        ),
+                        RadioListTile(
+                          value: AccessPolicy.invited,
+                          title: Text("Invited only"),
+                          subtitle: Text("Others can listen but not vote"),
+                        ),
+                        RadioListTile(
+                          value: AccessPolicy.placeTime,
+                          title: Text("Place and Time"),
+                          subtitle: Text(
+                            "Votes count only nearby, during a time window",
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  if (_policy == AccessPolicy.placeTime) ...[
+                    ListTile(
+                      leading: const Icon(Icons.event_available),
+                      title: const Text('Starts'),
+                      subtitle: Text(
+                        _start == null ? 'Pick a date' : _format(_start!),
+                      ),
+                      onTap: () async {
+                        final d = await _pickDateTime(_start);
+                        if (d != null) setState(() => _start = d);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.event_busy),
+                      title: const Text('Ends'),
+                      subtitle: Text(
+                        _end == null ? 'Pick a date' : _format(_end!),
+                      ),
+                      onTap: () async {
+                        final d = await _pickDateTime(_end ?? _start);
+                        if (d != null) setState(() => _end = d);
+                      },
+                    ),
+                    const SizedBox(height: Space.sm),
+                    ListTile(
+                      leading: _isLocating
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              _position == null
+                                  ? Icons.location_off
+                                  : Icons.my_location,
+                            ),
+                      title: const Text('Your position'),
+                      subtitle: Text(
+                        _isLocating
+                            ? 'Locating...'
+                            : _position != null
+                            ? 'Found (accuracy ${_position!.accuracy.round()} m)'
+                            : _locationError ?? 'Not found yet',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Locate again',
+                        icon: const Icon(Icons.refresh),
+                        onPressed: _isLocating ? null : _locate,
+                      ),
+                    ),
+                    const SizedBox(height: Space.sm),
+                    AppInput(
+                      label: 'Radius (meters)',
+                      controller: _radius,
+                      keyboardType: TextInputType.number,
+                    ),
+                  ],
                 ],
               ),
             ),
-            if (_policy == AccessPolicy.placeTime) ...[
-              ListTile(
-                leading: const Icon(Icons.event_available),
-                title: const Text('Starts'),
-                subtitle: Text(
-                  _start == null ? 'Pick a date' : _format(_start!),
-                ),
-                onTap: () async {
-                  final d = await _pickDateTime(_start);
-                  if (d != null) setState(() => _start = d);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.event_busy),
-                title: const Text('Ends'),
-                subtitle: Text(_end == null ? 'Pick a date' : _format(_end!)),
-                onTap: () async {
-                  final d = await _pickDateTime(_end ?? _start);
-                  if (d != null) setState(() => _end = d);
-                },
-              ),
-              const SizedBox(height: Space.sm),
-              ListTile(
-                leading: _isLocating
-                    ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(
-                        _position == null
-                            ? Icons.location_off
-                            : Icons.my_location,
-                      ),
-                title: const Text('Your position'),
-                subtitle: Text(
-                  _isLocating
-                      ? 'Locating...'
-                      : _position != null
-                      ? 'Found (accuracy ${_position!.accuracy.round()} m)'
-                      : _locationError ?? 'Not found yet',
-                ),
-                trailing: IconButton(
-                  tooltip: 'Locate again',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: _isLocating ? null : _locate,
-                ),
-              ),
-              const SizedBox(height: Space.sm),
-              AppInput(
-                label: 'Radius (meters)',
-                controller: _radius,
-                keyboardType: TextInputType.number,
-              ),
-            ],
-            const Spacer(),
-            if (_blockReason() != null) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.error,
+          ),
+          SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Space.screen,
+                    0,
+                    Space.screen,
+                    Space.lg,
                   ),
-                  const SizedBox(width: Space.xs),
-                  Flexible(
-                    child: Text(
-                      _blockReason()!,
-                      style: tt.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.error,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_blockReason() != null) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(width: Space.xs),
+                            Flexible(
+                              child: Text(
+                                _blockReason()!,
+                                style: tt.bodyMedium?.copyWith(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: Space.sm),
+                      ],
+                      AppButton(
+                        label: 'Create room',
+                        isLoading: _isLoading,
+                        onPressed: _blockReason() == null ? _submit : null,
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
-              const SizedBox(height: Space.sm),
-            ],
-            AppButton(
-              label: 'Create room',
-              isLoading: _isLoading,
-              onPressed: _blockReason() == null ? _submit : null,
             ),
-            const SizedBox(height: Space.lg),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
