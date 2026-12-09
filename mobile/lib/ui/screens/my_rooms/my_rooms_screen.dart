@@ -27,6 +27,7 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
 
   final _realtime = realtimeService;
   late final StreamSubscription<RealtimeEvent> _eventsSub;
+  late final StreamSubscription<void> _createdSub;
   Timer? _reloadTimer;
   int _lastLoad = 0;
 
@@ -42,6 +43,7 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
     _eventsSub = _realtime.events
         .where((e) => e.event == 'room.changed' || e.event == 'reconnected')
         .listen((_) => _scheduleReload());
+    _createdSub = _service.created.listen((_) => _scheduleReload());
   }
 
   @override
@@ -50,6 +52,7 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
       _realtime.unsubscribe(room.id);
     }
     _eventsSub.cancel();
+    _createdSub.cancel();
     _reloadTimer?.cancel();
     super.dispose();
   }

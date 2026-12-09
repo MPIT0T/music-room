@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_room/core/rooms_service.dart';
@@ -25,6 +27,10 @@ Room room(
 class FakeRoomService implements RoomService {
   List<Room> rooms = [];
   RoomFailure? failure;
+  final createdRooms = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get created => createdRooms.stream;
 
   @override
   Future<List<Room>> listRoom() async {
@@ -92,5 +98,22 @@ void main() {
 
     expect(find.text('Cannot reach the server'), findsOneWidget);
     expect(find.textContaining('No room yet'), findsNothing);
+  });
+
+  testWidgets('reloads when a room is created, without leaving the screen', (
+    tester,
+  ) async {
+    final service = FakeRoomService();
+    await open(tester, service);
+    expect(find.textContaining('No room yet'), findsOneWidget);
+
+    service.rooms = [room('r1', 'Electro night', ownerId: 'me')];
+    service.createdRooms.add(null);
+    await tester.pump(
+      const Duration(milliseconds: 400),
+    ); // the reload is debounced
+    await tester.pumpAndSettle();
+
+    expect(find.text('Electro night'), findsOneWidget);
   });
 }
