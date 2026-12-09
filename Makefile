@@ -43,7 +43,7 @@ help: ## Command list
 	@echo "  make install                  after a package.json or pubspec.yaml change"
 	@echo
 	@echo "Production:"
-	@echo "  1. make .env       strong secrets + the SMTP_* lines (no mailpit in prod)"
+	@echo "  1. make .env       strong secrets (no SMTP in prod: show the emails on make dev)"
 	@echo "  2. make stop       dev and prod share the same containers and DB volume"
 	@echo "  3. make prod       builds and starts db + api on port 3000, then migrations"
 	@echo "  make logs / make stop              follow / stop it (dev or prod, detected)"
