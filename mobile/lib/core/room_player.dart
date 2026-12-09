@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:music_room/auth/session_store.dart';
 import 'package:music_room/core/queue_service.dart';
