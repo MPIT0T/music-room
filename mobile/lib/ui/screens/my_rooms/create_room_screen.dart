@@ -7,9 +7,14 @@ import 'package:music_room/data/models/room.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/location_service.dart';
 import 'package:music_room/core/services.dart';
+import 'package:music_room/data/models/profile.dart';
+import 'package:music_room/profile/profile_service.dart';
 
 class CreateRoomScreen extends StatefulWidget {
-  const CreateRoomScreen({super.key});
+  // The service can be swapped in tests; the app uses the shared one
+  const CreateRoomScreen({super.key, this.profile});
+
+  final ProfileService? profile;
 
   @override
   State<CreateRoomScreen> createState() => _CreateRoomScreenState();
@@ -32,11 +37,39 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   bool _isLocating = false;
   String? _locationError;
 
+  // Unknown until loaded (or if loading fails): nothing is greyed, the server still refuses
+  Plan? _plan;
+
+  bool get _isFree => _plan == Plan.free;
+
   @override
   void initState() {
     super.initState();
     // The button depends on the radius: rebuild at each keystroke
     _radius.addListener(() => setState(() {}));
+    _loadPlan();
+  }
+
+  Future<void> _loadPlan() async {
+    try {
+      final me = await (widget.profile ?? profileService).me();
+      if (!mounted) return;
+      setState(() {
+        _plan = me.plan;
+        // Back to what a free account may host if a premium choice was made meanwhile
+        if (_isFree) {
+          _visibility = .public;
+          _policy = .everyone;
+        }
+      });
+    } on ProfileFailure {
+      // Keep everything enabled: a premium choice gets the server's premium_required
+    }
+  }
+
+  Future<void> _openSettings() async {
+    await context.push('/profile/settings');
+    if (mounted) await _loadPlan();
   }
 
   @override
@@ -164,8 +197,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                       ),
                       ButtonSegment(
                         value: RoomVisibility.private,
-                        label: Text('Private'),
-                        icon: Icon(Icons.private_connectivity),
+                        label: Text(_isFree ? 'Private · Premium' : 'Private'),
+                        icon: Icon(
+                          _isFree
+                              ? Icons.lock_outline
+                              : Icons.private_connectivity,
+                        ),
+                        enabled: !_isFree,
                       ),
                     ],
                     selected: {_visibility},
@@ -190,9 +228,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                         _locate();
                       }
                     },
-                    child: const Column(
+                    child: Column(
                       children: [
-                        RadioListTile(
+                        const RadioListTile(
                           value: AccessPolicy.everyone,
                           title: Text("Everyone"),
                           subtitle: Text(
@@ -200,20 +238,38 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                           ),
                         ),
                         RadioListTile(
+                          enabled: !_isFree,
                           value: AccessPolicy.invited,
-                          title: Text("Invited only"),
-                          subtitle: Text("Others can listen but not vote"),
+                          title: Text(
+                            _isFree ? "Invited only · Premium" : "Invited only",
+                          ),
+                          subtitle: const Text(
+                            "Others can listen but not vote",
+                          ),
                         ),
                         RadioListTile(
+                          enabled: !_isFree,
                           value: AccessPolicy.placeTime,
-                          title: Text("Place and Time"),
-                          subtitle: Text(
+                          title: Text(
+                            _isFree
+                                ? "Place and Time · Premium"
+                                : "Place and Time",
+                          ),
+                          subtitle: const Text(
                             "Votes count only nearby, during a time window",
                           ),
                         ),
                       ],
                     ),
                   ),
+                  if (_isFree)
+                    TextButton.icon(
+                      icon: const Icon(Icons.workspace_premium_outlined),
+                      label: const Text(
+                        'Private rooms and voting rules need premium',
+                      ),
+                      onPressed: _openSettings,
+                    ),
                   if (_policy == AccessPolicy.placeTime) ...[
                     ListTile(
                       leading: const Icon(Icons.event_available),

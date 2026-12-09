@@ -25,6 +25,7 @@ Room room(
 
 class FakeRoomService implements RoomService {
   List<Room> rooms = [];
+  Map<int, Room> beacons = {};
   RoomFailure? failure;
 
   @override
@@ -32,6 +33,9 @@ class FakeRoomService implements RoomService {
     if (failure != null) throw failure!;
     return rooms;
   }
+
+  @override
+  Future<Room?> findByBeacon(int minor) async => beacons[minor];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -53,16 +57,24 @@ class FakeProfileService implements ProfileService {
 
 void main() {
   late FakeRoomService service;
+  // Minors the fake Bluetooth scan hears
+  late Set<int> heard;
 
-  setUp(() => service = FakeRoomService());
+  setUp(() {
+    service = FakeRoomService();
+    heard = {};
+  });
 
   Future<GoRouter> open(WidgetTester tester) async {
     final router = GoRouter(
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, _) =>
-              DiscoverScreen(service: service, profile: FakeProfileService()),
+          builder: (_, _) => DiscoverScreen(
+            service: service,
+            profile: FakeProfileService(),
+            scanBeacons: () async => heard,
+          ),
         ),
         GoRoute(
           path: '/rooms/:id',
@@ -122,5 +134,32 @@ void main() {
 
     expect(find.text('Party'), findsOneWidget);
     expect(find.text('Cannot reach the server'), findsNothing);
+  });
+
+  testWidgets('shows the rooms whose beacon is heard above the others', (
+    tester,
+  ) async {
+    service.rooms = [room('r1', 'Party')];
+    service.beacons = {42: room('r4', 'Beach party', ownerId: 'u2')};
+    heard = {42, 7}; // 7: a beacon without a public room
+    await open(tester);
+
+    expect(find.text('Nearby'), findsOneWidget);
+    expect(find.text('Beach party'), findsOneWidget);
+    expect(find.text('Party'), findsOneWidget);
+
+    await tester.tap(find.text('Beach party'));
+    await tester.pumpAndSettle();
+    expect(find.text('room r4'), findsOneWidget);
+  });
+
+  testWidgets('hides the Nearby section when no beacon is heard', (
+    tester,
+  ) async {
+    service.rooms = [room('r1', 'Party')];
+    await open(tester);
+
+    expect(find.text('Nearby'), findsNothing);
+    expect(find.text('Party'), findsOneWidget);
   });
 }

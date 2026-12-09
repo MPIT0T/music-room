@@ -97,6 +97,13 @@ class RoomService {
     return _parse(res.body['rooms'], Room.fromJson);
   });
 
+  /// Public room whose beacon the phone heard (GET /v1/rooms?beacon=), null if none.
+  Future<Room?> findByBeacon(int minor) => _call(() async {
+    final res = await _api.get('/v1/rooms?beacon=$minor');
+    final rooms = _parse(res.body['rooms'], Room.fromJson);
+    return rooms.isEmpty ? null : rooms.first;
+  });
+
   static List<T> _parse<T>(
     Object? items,
     T Function(Map<String, dynamic>) fromJson,

@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:music_room/core/beacon_scanner.dart';
 import 'package:music_room/core/realtime_service.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/services.dart';
@@ -10,11 +12,20 @@ import 'package:music_room/profile/profile_service.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
+/// Public rooms of the others, and above them the rooms whose beacon the phone hears.
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key, this.service, this.profile});
+  const DiscoverScreen({
+    super.key,
+    this.service,
+    this.profile,
+    this.scanBeacons = scanBeaconMinors,
+  });
 
   final RoomService? service;
   final ProfileService? profile;
+
+  /// Bluetooth scan, swapped in tests (no Bluetooth there)
+  final Future<Set<int>> Function() scanBeacons;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -31,10 +42,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   List<Room>? _rooms; // null until the first answer
   String? _error;
 
+  // iBeacon scan, Android only
+  List<Room> _nearby = [];
+  bool _scanning = false;
+  String? _scanError;
+
   @override
   void initState() {
     super.initState();
     _load();
+    if (!kIsWeb) {
+      _scanning = true;
+      _runScan();
+    }
     // A public room created, deleted, or turned public or private by anyone
     _eventsSub = realtimeService.events
         .where((e) => e.event == 'rooms.changed' || e.event == 'reconnected')
@@ -76,6 +96,37 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
+  // Listens for the beacons around, then asks the API which public room each one is
+  Future<void> _scan() async {
+    if (kIsWeb || _scanning) return;
+    setState(() {
+      _scanning = true;
+      _scanError = null;
+    });
+    await _runScan();
+  }
+
+  Future<void> _runScan() async {
+    try {
+      final minors = await widget.scanBeacons();
+      final rooms = await Future.wait(minors.map(_service.findByBeacon));
+      if (mounted) setState(() => _nearby = rooms.nonNulls.toList());
+    } on RoomFailure catch (e) {
+      if (mounted) setState(() => _scanError = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _scanError =
+              'Turn on Bluetooth and allow location to find rooms nearby.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  Future<void> _refresh() => Future.wait([_load(), _scan()]);
+
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
@@ -84,12 +135,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       appBar: AppBar(
         title: Text("Discover", style: tt.titleLarge),
         actions: [
+          if (!kIsWeb)
+            IconButton(
+              icon: const Icon(Icons.bluetooth_searching),
+              tooltip: 'Find rooms nearby',
+              onPressed: _scanning ? null : _scan,
+            ),
           AppCreateRoomButton(),
           const SizedBox(width: Space.sm),
         ],
       ),
       body: SafeArea(
-        child: RefreshIndicator(onRefresh: _load, child: _body()),
+        child: RefreshIndicator(onRefresh: _refresh, child: _body()),
       ),
     );
   }
@@ -100,10 +157,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     // Always scrollable, so pull-to-refresh also works on the empty and error states
-    if (rooms == null || rooms.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(Space.screen),
-        children: [
+    return ListView(
+      padding: const EdgeInsets.all(Space.screen),
+      children: [
+        ..._nearbySection(),
+        if (rooms == null || rooms.isEmpty) ...[
           const SizedBox(height: Space.xl),
           Text(
             _error ?? 'No public room yet. Create the first one!',
@@ -111,17 +169,36 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           ),
           if (_error != null)
             TextButton(onPressed: _load, child: const Text('Retry')),
-        ],
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(Space.screen),
-      itemCount: rooms.length,
-      itemBuilder: (context, i) => AppRoomCard(
-        room: rooms[i],
-        onTap: () => context.push('/rooms/${rooms[i].id}'),
-      ),
-      separatorBuilder: (_, _) => const SizedBox(height: Space.cardGap),
+        ] else
+          for (final (i, room) in rooms.indexed) ...[
+            if (i > 0) const SizedBox(height: Space.cardGap),
+            _card(room),
+          ],
+      ],
     );
   }
+
+  // Shown only while scanning, after a scan error, or when a beacon was heard
+  List<Widget> _nearbySection() {
+    if (!_scanning && _scanError == null && _nearby.isEmpty) return const [];
+    final tt = Theme.of(context).textTheme;
+    return [
+      Text('Nearby', style: tt.titleMedium),
+      const SizedBox(height: Space.sm),
+      if (_scanning) const LinearProgressIndicator(),
+      if (_scanError != null) Text(_scanError!),
+      for (final room in _nearby) ...[
+        _card(room),
+        const SizedBox(height: Space.cardGap),
+      ],
+      const SizedBox(height: Space.lg),
+      Text('Public rooms', style: tt.titleMedium),
+      const SizedBox(height: Space.sm),
+    ];
+  }
+
+  Widget _card(Room room) => AppRoomCard(
+    room: room,
+    onTap: () => context.push('/rooms/${room.id}'),
+  );
 }

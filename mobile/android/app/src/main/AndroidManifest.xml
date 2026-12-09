@@ -1,6 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- place_time votes (geolocator) and iBeacon scan (Discover) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- iBeacon scan (Discover). No neverForLocation flag: Android would then hide beacons -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <!-- flutter_blue_plus refuses to scan without it on Android 12+ -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <application
         android:label="music_room"
         android:name="${applicationName}"
