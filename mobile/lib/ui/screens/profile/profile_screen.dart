@@ -82,6 +82,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: Space.sm),
             AppButton(
+              label: 'My devices',
+              icon: Icons.devices_outlined,
+              onPressed: () => _open('/profile/devices'),
+              variant: .secondary,
+            ),
+            const SizedBox(height: Space.sm),
+            AppButton(
               label: 'Edit Profile',
               icon: Icons.edit_outlined,
               onPressed: () => _open('/profile/edit-profile'),

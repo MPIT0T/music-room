@@ -6,9 +6,13 @@ tracks and vote for the one that plays next. The owner of a device can let frien
 The subject asks for two of its three services:
 
 - **Music Track Vote**: implemented. Rooms are public or private, and their queue is ordered by votes. Voting is open
-  to everyone, to invited users only, or to people at a given place during a given time window.
-- **Music Control Delegation**: implemented in the API (`/v1/devices`, `/v1/delegations`). The owner of a device lets
-  a friend play, pause, seek or skip on it, until the delegation is removed or until a chosen date.
+  to everyone, to invited users only, or to people at a given place during a given time window. In the app, the owner
+  invites people (friends or not), edits the room's name, visibility and voting rule, or deletes it; an invited user
+  can leave.
+- **Music Control Delegation**: implemented in the API (`/v1/devices`, `/v1/delegations`) and in the app. The owner of
+  a device lets a friend play, pause, seek or skip on it, until the delegation is removed or until a chosen date
+  (room screen > "Share control"). The owner also picks which of their devices makes the sound ("Play on another
+  device") and renames them in Profile > My devices.
 - **Music Playlist Editor**: not implemented.
 
 The tracks come from Jamendo. Sign in with an email and password or with Google.
@@ -146,7 +150,7 @@ at the same time with p95 < 500 ms**, no error, no vote lost or doubled. Method,
 | `GOOGLE_CLIENT_ID_WEB`            | Google OAuth "Web application" client: Google sign-in on the web, and `serverClientId` of the Android app. `make mobile` and `make share` pass it to the app at build time. |
 | `GOOGLE_CLIENT_ID_ANDROID`        | Google OAuth "Android" client, bound to the package name `com.example.music_room` and the SHA-1 of the signing key.                                                         |
 | `APP_BASE_URL`                    | Address used in email links. Empty in dev: `http://<this computer>:3000`, derived from the hostname by the `Makefile`.                                                      |
-| `CORS_ORIGINS`                    | Browser origins allowed to call the API. Empty in dev: `http://localhost:5000` and `http://<this computer>:5000`. Empty in prod: CORS off.                                  |
+| `CORS_ORIGINS`                    | Browser origins allowed to call the API. Empty in dev: `http://localhost:5000`, `http://<this computer>:5000` and `http://<its IP>:5000`. Empty in prod: CORS off.                                  |
 | `LOG_LEVEL`                       | `info` by default.                                                                                                                                                          |
 | `SMTP_*`, `MAIL_FROM`             | Commented out: only for a real mail server in production (TLS required).                                                                                                    |
 

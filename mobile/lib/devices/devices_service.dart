@@ -21,6 +21,9 @@ class DevicesService {
     'cannot_delegate_self': 'You already control your own music.',
     'expires_in_past': 'Pick an end date in the future.',
     'not_found': 'This device does not exist anymore.',
+    'device_not_found': 'This device does not exist anymore.',
+    'device_offline': 'This device is offline. Open the app on it first.',
+    'forbidden': 'Only the owner of the room can do this.',
     'rate_limited': 'Too many requests. Please wait a moment.',
     'network_error': 'Cannot reach the server. Check your connection.',
   };
@@ -29,6 +32,19 @@ class DevicesService {
   Future<List<Device>> list() => _call(() async {
     final res = await _api.get('/v1/devices');
     return _parse(res.body['devices'], Device.fromJson);
+  });
+
+  /// Renames one of my devices (PATCH /v1/devices/:id).
+  Future<void> rename(String deviceId, String name) => _call(() async {
+    await _api.patchJson('/v1/devices/$deviceId', {'name': name});
+  });
+
+  /// Moves the sound of [roomId] to [deviceId], one of my online devices; owner only
+  /// (PUT /v1/rooms/:id/playback/device).
+  Future<void> playOn(String roomId, String deviceId) => _call(() async {
+    await _api.putJson('/v1/rooms/$roomId/playback/device', {
+      'deviceId': deviceId,
+    });
   });
 
   /// The friends who may control [deviceId], expired ones included

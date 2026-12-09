@@ -2,13 +2,27 @@ import 'package:music_room/data/models/friend.dart';
 
 /// One of my devices (GET /v1/devices).
 class Device {
-  const Device({required this.id, required this.name});
+  const Device({
+    required this.id,
+    required this.name,
+    this.platform = 'android',
+    this.online = false,
+    this.current = false,
+  });
 
   final String id;
   final String name;
+  final String platform;
+  final bool online; // at least one socket of the device is connected
+  final bool current; // the device that asked
 
-  factory Device.fromJson(Map<String, dynamic> j) =>
-      Device(id: j['id'] as String, name: j['name'] as String);
+  factory Device.fromJson(Map<String, dynamic> j) => Device(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    platform: j['platform'] as String? ?? 'android',
+    online: j['online'] as bool? ?? false,
+    current: j['current'] as bool? ?? false,
+  );
 }
 
 /// A friend who may control one of my devices (GET /v1/devices/:id/delegations).
