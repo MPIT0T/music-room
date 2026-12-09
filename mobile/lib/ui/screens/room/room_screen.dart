@@ -14,6 +14,7 @@ import 'package:music_room/data/models/room_playback.dart';
 import 'package:music_room/ui/format.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/screens/room/add_track_sheet.dart';
+import 'package:music_room/ui/screens/room/invite_sheet.dart';
 import 'package:music_room/ui/screens/room/share_control_sheet.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
@@ -123,6 +124,8 @@ class _RoomScreenState extends State<RoomScreen> {
       // ponytail: without it the share button stays hidden, no retry
     }
   }
+
+  bool get _isOwner => _myId != null && _myId == _room?.ownerId;
 
   // The control belongs to the device that plays the room; before the first play, it will
   // be this one (the first owner device to press play becomes the player)
@@ -395,7 +398,16 @@ class _RoomScreenState extends State<RoomScreen> {
       appBar: AppBar(
         title: Text(_room?.name ?? 'Room'),
         actions: [
-          if (_myId != null && _myId == _room?.ownerId)
+          // Inviting only matters when the room is private or votes are for the invited
+          if (_isOwner &&
+              (_room!.visibility == RoomVisibility.private.name ||
+                  _room!.accessPolicy == AccessPolicy.invited.apiValue))
+            IconButton(
+              tooltip: 'Invite people',
+              icon: const Icon(Icons.group_add_outlined),
+              onPressed: () => showInviteSheet(context, roomId: widget.roomId),
+            ),
+          if (_isOwner)
             IconButton(
               tooltip: 'Share control',
               icon: const Icon(Icons.settings_remote_outlined),

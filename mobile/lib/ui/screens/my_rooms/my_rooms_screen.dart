@@ -111,20 +111,32 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
               Text(_error!),
               const SizedBox(height: Space.md),
             ],
+            // Pull to refresh: being invited to a room sends no event to the invited
             Expanded(
-              child: _loaded && _rooms.isEmpty
-                  ? const Center(
-                      child: Text('No room yet. Create your first one!'),
-                    )
-                  : ListView.separated(
-                      itemCount: _rooms.length,
-                      itemBuilder: (context, index) => AppRoomCard(
-                        room: _rooms[index],
-                        onTap: () => context.push('/rooms/${_rooms[index].id}'),
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: _loaded && _rooms.isEmpty
+                    // A list, so the pull also works on the empty state
+                    ? ListView(
+                        children: const [
+                          SizedBox(height: Space.xl),
+                          Center(
+                            child: Text('No room yet. Create your first one!'),
+                          ),
+                        ],
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: _rooms.length,
+                        itemBuilder: (context, index) => AppRoomCard(
+                          room: _rooms[index],
+                          onTap: () =>
+                              context.push('/rooms/${_rooms[index].id}'),
+                        ),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: Space.cardGap),
                       ),
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: Space.cardGap),
-                    ),
+              ),
             ),
           ],
         ),
