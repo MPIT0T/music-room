@@ -43,12 +43,6 @@ abstract final class AppRouterConfig {
         path: '/rooms/:id',
         builder: (context, state) =>
             RoomScreen(roomId: state.pathParameters['id']!),
-        routes: [
-          GoRoute(
-            path: 'player',
-            builder: (context, state) => const PlayerScreen(),
-          ),
-        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
@@ -87,6 +81,10 @@ abstract final class AppRouterConfig {
                         ),
                       ),
                     ],
+                  ),
+                  GoRoute(
+                    path: 'devices',
+                    builder: (context, state) => const DevicesScreen(),
                   ),
                   GoRoute(
                     path: 'edit-profile',

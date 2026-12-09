@@ -207,4 +207,61 @@ void main() {
       ),
     );
   });
+
+  test('list reads the platform, online and current flags', () async {
+    final service = serviceAnswering(
+      (_) => json(200, {
+        'devices': [
+          {
+            'id': 'd1',
+            'name': 'Alice PC',
+            'platform': 'web',
+            'online': true,
+            'current': true,
+          },
+        ],
+      }),
+    );
+
+    final device = (await service.list()).single;
+
+    expect(device.platform, 'web');
+    expect(device.online, isTrue);
+    expect(device.current, isTrue);
+  });
+
+  test('rename sends the new name', () async {
+    final service = serviceAnswering((_) => json(200, {'id': 'd1'}));
+
+    await service.rename('d1', 'Kitchen speaker');
+
+    expect(requests.single.method, 'PATCH');
+    expect(requests.single.url.path, '/v1/devices/d1');
+    expect(jsonDecode(requests.single.body), {'name': 'Kitchen speaker'});
+  });
+
+  test('playOn moves the sound of the room to the device', () async {
+    final service = serviceAnswering((_) => json(200, {'canControl': true}));
+
+    await service.playOn('r1', 'd1');
+
+    expect(requests.single.method, 'PUT');
+    expect(requests.single.url.path, '/v1/rooms/r1/playback/device');
+    expect(jsonDecode(requests.single.body), {'deviceId': 'd1'});
+  });
+
+  test('playOn on an offline device is explained', () async {
+    final service = serviceAnswering((_) => problem(409, 'device_offline'));
+
+    await expectLater(
+      service.playOn('r1', 'd1'),
+      throwsA(
+        isA<DevicesFailure>().having(
+          (e) => e.message,
+          'message',
+          contains('offline'),
+        ),
+      ),
+    );
+  });
 }

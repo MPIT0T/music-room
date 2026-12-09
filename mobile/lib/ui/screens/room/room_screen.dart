@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:music_room/core/location_service.dart';
+import 'package:music_room/core/members_service.dart';
 import 'package:music_room/core/queue_service.dart';
 import 'package:music_room/core/realtime_service.dart';
 import 'package:music_room/core/room_player.dart';
@@ -15,6 +16,8 @@ import 'package:music_room/ui/format.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/screens/room/add_track_sheet.dart';
 import 'package:music_room/ui/screens/room/invite_sheet.dart';
+import 'package:music_room/ui/screens/room/play_device_sheet.dart';
+import 'package:music_room/ui/screens/room/room_settings_sheet.dart';
 import 'package:music_room/ui/screens/room/share_control_sheet.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
@@ -113,7 +116,18 @@ class _RoomScreenState extends State<RoomScreen> {
       if (_ownerName == null) _loadOwnerName(room.ownerId);
     } on RoomFailure catch (e) {
       if (mounted && _room == null) setState(() => _error = e.message);
+      // The room was deleted, or I was removed from it, while I was looking at it
+      if (e.code == 'not_found' && _room != null) _close(e.message);
     }
+  }
+
+  // The room is gone: leave once, however many events and answers say so
+  bool _closed = false;
+  void _close([String? message]) {
+    if (_closed || !mounted) return;
+    _closed = true;
+    if (message != null) _showMessage(message);
+    context.pop();
   }
 
   Future<void> _loadMyId() async {
@@ -126,6 +140,40 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   bool get _isOwner => _myId != null && _myId == _room?.ownerId;
+
+  // Not the owner, and the room is not open to everyone: I can only be here by invitation
+  // (a public room seen by anyone has nothing to leave)
+  bool get _isInvited =>
+      _myId != null && !_isOwner && _room?.visibility == 'private';
+
+  Future<void> _playOnDevice() => showPlayDeviceSheet(
+    context,
+    roomId: widget.roomId,
+    activeDeviceId: _playback?.activeDeviceId,
+  );
+
+  Future<void> _settings() async {
+    final room = _room;
+    if (room == null) return;
+    final deleted = await showRoomSettingsSheet(context, room: room);
+    if (!mounted) return;
+    if (deleted) {
+      _close();
+    } else {
+      _loadRoom(); // the event also comes, but the answer is already here
+    }
+  }
+
+  Future<void> _leave() async {
+    final id = _myId;
+    if (id == null) return;
+    try {
+      await membersService.remove(widget.roomId, id);
+      _close();
+    } on MembersFailure catch (e) {
+      _showMessage(e.message);
+    }
+  }
 
   // The control belongs to the device that plays the room; before the first play, it will
   // be this one (the first owner device to press play becomes the player)
@@ -412,6 +460,25 @@ class _RoomScreenState extends State<RoomScreen> {
               tooltip: 'Share control',
               icon: const Icon(Icons.settings_remote_outlined),
               onPressed: _shareControl,
+            ),
+          if (_isOwner)
+            PopupMenuButton<void>(
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  onTap: _playOnDevice,
+                  child: const Text('Play on another device'),
+                ),
+                PopupMenuItem(
+                  onTap: _settings,
+                  child: const Text('Room settings'),
+                ),
+              ],
+            )
+          else if (_isInvited)
+            PopupMenuButton<void>(
+              itemBuilder: (_) => [
+                PopupMenuItem(onTap: _leave, child: const Text('Leave room')),
+              ],
             ),
         ],
       ),

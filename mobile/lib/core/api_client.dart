@@ -76,7 +76,8 @@ class ApiClient {
     String path,
     Map<String, Object?> body, {
     bool auth = true,
-  }) => send('PATCH', path, body: body, auth: auth);
+    Map<String, String>? headers,
+  }) => send('PATCH', path, body: body, auth: auth, headers: headers);
 
   Future<ApiResponse> delete(
     String path, {

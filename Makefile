@@ -3,10 +3,12 @@ DC     := docker compose --project-directory . $(if $(wildcard .env),--env-file 
 # Name of the computer the stack runs on: read at each run, since we move between
 # school computers and the home (.env included) follows us.
 HOST      := $(shell hostname -f 2>/dev/null || hostname)
+# First address of this computer on the network: lets a browser open the web app by IP
+IP        := $(shell hostname -I 2>/dev/null | awk '{print $$1}')
 ENV_VALUE  = $(shell sed -n 's/^$(1)=//p' .env 2>/dev/null)
 comma     := ,
 # A value set in .env wins; empty, it is derived from HOST
-CORS_ORIGINS := $(or $(call ENV_VALUE,CORS_ORIGINS),http://localhost:5000$(comma)http://$(HOST):5000)
+CORS_ORIGINS := $(or $(call ENV_VALUE,CORS_ORIGINS),http://localhost:5000$(comma)http://$(HOST):5000$(if $(IP),$(comma)http://$(IP):5000))
 APP_BASE_URL := $(or $(call ENV_VALUE,APP_BASE_URL),http://$(HOST):3000)
 
 DEV    := CORS_ORIGINS='$(CORS_ORIGINS)' APP_BASE_URL='$(APP_BASE_URL)' $(DC) -f infra/compose.yml -f infra/compose.dev.yml

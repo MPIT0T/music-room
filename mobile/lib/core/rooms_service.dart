@@ -29,6 +29,9 @@ class RoomService {
     'room_limit_reached':
         'Free accounts host one room at a time. Delete it or go premium.',
     'not_found': 'This room does not exist anymore.',
+    'forbidden': 'Only the owner of the room can do this.',
+    'precondition_failed':
+        'The room changed in the meantime. Close this and try again.',
     'validation_failed': 'Error validation failed',
     'network_error': 'Error network',
     'unauthorized': 'Error unauthorized',
@@ -68,8 +71,29 @@ class RoomService {
     return Room.fromJson(res.body);
   });
 
+  /// Edits the room (PATCH /v1/rooms/:id), owner only. [changes] holds only the fields to
+  /// change, in the API's names. The ETag is the version of [room], so a room changed by
+  /// someone else meanwhile is refused (precondition_failed) rather than overwritten.
+  Future<Room> updateRoom(Room room, Map<String, Object?> changes) =>
+      _call(() async {
+        final res = await _api.patchJson(
+          '/v1/rooms/${room.id}',
+          changes,
+          headers: {'if-match': '"${room.version}"'},
+        );
+        return Room.fromJson(res.body);
+      });
+
+  /// Deletes the room with its queue and votes (DELETE /v1/rooms/:id), owner only.
+  Future<void> deleteRoom(String id) => _call(() async {
+    await _api.delete('/v1/rooms/$id');
+    _created.add(null); // the lists reload: same signal as a creation
+  });
+
+  // shortcut: the API has no cursor, so 50 (its maximum) is all a list can show; paginate
+  // with a cursor on the API side if rooms ever exceed that
   Future<List<Room>> listRoom() => _call(() async {
-    final res = await _api.get('/v1/rooms');
+    final res = await _api.get('/v1/rooms?limit=50');
     return _parse(res.body['rooms'], Room.fromJson);
   });
 

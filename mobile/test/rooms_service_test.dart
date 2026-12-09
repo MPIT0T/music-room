@@ -170,4 +170,51 @@ void main() {
       ),
     );
   });
+
+  test('updateRoom sends only the changes, with the version as ETag', () async {
+    final service = serviceAnswering(
+      (_) => json(200, {...createdRoom, 'name': 'New', 'version': 3}),
+    );
+    final room = Room.fromJson({...createdRoom, 'version': 2});
+
+    final updated = await service.updateRoom(room, {'name': 'New'});
+
+    expect(requests.single.method, 'PATCH');
+    expect(requests.single.url.path, '/v1/rooms/r1');
+    expect(requests.single.headers['if-match'], '"2"');
+    expect(jsonDecode(requests.single.body), {'name': 'New'});
+    expect(updated.version, 3);
+  });
+
+  test('a room changed meanwhile is explained, not overwritten', () async {
+    final service = serviceAnswering(
+      (_) => http.Response(
+        jsonEncode({'status': 412, 'code': 'precondition_failed'}),
+        412,
+        headers: {'content-type': 'application/problem+json'},
+      ),
+    );
+
+    await expectLater(
+      service.updateRoom(Room.fromJson(createdRoom), {'name': 'New'}),
+      throwsA(
+        isA<RoomFailure>()
+            .having((e) => e.code, 'code', 'precondition_failed')
+            .having((e) => e.message, 'message', contains('changed')),
+      ),
+    );
+  });
+
+  test('deleteRoom deletes the room and tells the lists to reload', () async {
+    final service = serviceAnswering((_) => http.Response('', 204));
+    var reloads = 0;
+    service.created.listen((_) => reloads++);
+
+    await service.deleteRoom('r1');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(requests.single.method, 'DELETE');
+    expect(requests.single.url.path, '/v1/rooms/r1');
+    expect(reloads, 1);
+  });
 }

@@ -20,6 +20,9 @@ class FakeDevicesService implements DevicesService {
   DevicesFailure? failure;
 
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
   Future<List<Device>> list() async => [
     const Device(id: 'd0', name: 'Phone'),
     const Device(id: 'd1', name: 'Alice PC'),
