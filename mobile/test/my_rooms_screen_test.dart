@@ -116,4 +116,35 @@ void main() {
 
     expect(find.text('Electro night'), findsOneWidget);
   });
+
+  testWidgets('pulling the list down reloads it, even when it is empty', (
+    tester,
+  ) async {
+    final service = FakeRoomService();
+    await open(tester, service);
+    expect(find.textContaining('No room yet'), findsOneWidget);
+
+    // I was invited to a private room meanwhile: no event tells me, the pull does
+    service.rooms = [room('r2', 'Private party', visibility: 'private')];
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Private party'), findsOneWidget);
+    expect(find.textContaining('No room yet'), findsNothing);
+  });
+
+  testWidgets('pulling a filled list down reloads it too', (tester) async {
+    final service = FakeRoomService()
+      ..rooms = [room('r1', 'Electro night', ownerId: 'me')];
+    await open(tester, service);
+
+    service.rooms = [
+      room('r1', 'Electro night', ownerId: 'me'),
+      room('r2', 'Private party', visibility: 'private'),
+    ];
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Private party'), findsOneWidget);
+  });
 }
