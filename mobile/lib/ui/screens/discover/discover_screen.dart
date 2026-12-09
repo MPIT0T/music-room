@@ -3,13 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/room.dart';
+import 'package:music_room/profile/profile_service.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key, this.service});
+  const DiscoverScreen({super.key, this.service, this.profile});
 
   final RoomService? service;
+  final ProfileService? profile;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -17,6 +19,7 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   late final RoomService _service = widget.service ?? roomService;
+  late final ProfileService _profile = widget.profile ?? profileService;
 
   List<Room>? _rooms; // null until the first answer
   String? _error;
@@ -30,13 +33,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Future<void> _load() async {
     try {
       final rooms = await _service.listRoom();
+      final me = await _profile.me();
       if (!mounted) return;
-      // The API also returns the caller's private rooms: Discover shows public ones only
+      // The API also returns the caller's private rooms, and my own rooms have their own
+      // tab: Discover shows the public rooms of the others only
       setState(() {
-        _rooms = rooms.where((r) => r.visibility == 'public').toList();
+        _rooms = rooms
+            .where((r) => r.visibility == 'public' && r.ownerId != me.id)
+            .toList();
         _error = null;
       });
     } on RoomFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on ProfileFailure catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
   }

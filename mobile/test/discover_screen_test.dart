@@ -2,12 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:music_room/core/rooms_service.dart';
+import 'package:music_room/data/models/profile.dart';
 import 'package:music_room/data/models/room.dart';
+import 'package:music_room/profile/profile_service.dart';
 import 'package:music_room/ui/screens/discover/discover_screen.dart';
 
-Room room(String id, String name, {String visibility = 'public'}) => Room(
+Room room(
+  String id,
+  String name, {
+  String visibility = 'public',
+  String ownerId = 'u1',
+}) => Room(
   id: id,
-  ownerId: 'u1',
+  ownerId: ownerId,
   name: name,
   visibility: visibility,
   accessPolicy: 'everyone',
@@ -30,6 +37,20 @@ class FakeRoomService implements RoomService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class FakeProfileService implements ProfileService {
+  @override
+  Future<Me> me() async => const Me(
+    id: 'me',
+    plan: Plan.free,
+    providers: [],
+    displayName: 'Alice',
+    genres: [],
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late FakeRoomService service;
 
@@ -40,7 +61,8 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, _) => DiscoverScreen(service: service),
+          builder: (_, _) =>
+              DiscoverScreen(service: service, profile: FakeProfileService()),
         ),
         GoRoute(
           path: '/rooms/:id',
@@ -68,6 +90,17 @@ void main() {
     await tester.tap(find.text('Party'));
     await tester.pumpAndSettle();
     expect(find.text('room r1'), findsOneWidget);
+  });
+
+  testWidgets('does not list my own rooms', (tester) async {
+    service.rooms = [
+      room('r1', 'Party'),
+      room('r3', 'Electro night', ownerId: 'me'),
+    ];
+    await open(tester);
+
+    expect(find.text('Party'), findsOneWidget);
+    expect(find.text('Electro night'), findsNothing);
   });
 
   testWidgets('shows a message when there is no public room', (tester) async {
