@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 
 class AppTrackCover extends StatelessWidget {
-  const AppTrackCover({super.key, this.imageUrl});
+  const AppTrackCover({super.key, this.imageUrl, this.iconSize = 50});
 
   final String? imageUrl;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +17,7 @@ class AppTrackCover extends StatelessWidget {
         child: Icon(
           Icons.music_note_outlined,
           color: cs.onSurfaceVariant,
-          size: 50,
+          size: iconSize,
         ),
       ),
     );

@@ -62,13 +62,15 @@ class ApiClient {
     String path,
     Map<String, Object?> body, {
     bool auth = false,
-  }) => send('POST', path, body: body, auth: auth);
+    Map<String, String>? headers,
+  }) => send('POST', path, body: body, auth: auth, headers: headers);
 
   Future<ApiResponse> putJson(
     String path,
     Map<String, Object?> body, {
     bool auth = true,
-  }) => send('PUT', path, body: body, auth: auth);
+    Map<String, String>? headers,
+  }) => send('PUT', path, body: body, auth: auth, headers: headers);
 
   Future<ApiResponse> patchJson(
     String path,
@@ -76,8 +78,11 @@ class ApiClient {
     bool auth = true,
   }) => send('PATCH', path, body: body, auth: auth);
 
-  Future<ApiResponse> delete(String path, {bool auth = true}) =>
-      send('DELETE', path, auth: auth);
+  Future<ApiResponse> delete(
+    String path, {
+    bool auth = true,
+    Map<String, String>? headers,
+  }) => send('DELETE', path, auth: auth, headers: headers);
 
   /// [auth]: sends the access token, and on `401 unauthorized` (expired token) refreshes
   /// the session once and replays the request.
@@ -86,12 +91,25 @@ class ApiClient {
     String path, {
     Map<String, Object?>? body,
     bool auth = false,
+    Map<String, String>? headers,
   }) async {
-    var res = await _request(method, path, body: body, auth: auth);
+    var res = await _request(
+      method,
+      path,
+      body: body,
+      auth: auth,
+      headers: headers,
+    );
     // Only this code means "token expired": invalid_credentials (wrong password) must not refresh
     if (auth && res.statusCode == 401 && _code(res) == 'unauthorized') {
       if (await _refreshOnce()) {
-        res = await _request(method, path, body: body, auth: auth);
+        res = await _request(
+          method,
+          path,
+          body: body,
+          auth: auth,
+          headers: headers,
+        );
       }
     }
     return _result(res);
@@ -143,8 +161,10 @@ class ApiClient {
     String path, {
     Map<String, Object?>? body,
     bool auth = false,
+    Map<String, String>? headers,
   }) async {
     final request = http.Request(method, Uri.parse('$_baseUrl$path'));
+    if (headers != null) request.headers.addAll(headers);
     final userAgent = await _userAgent;
     if (userAgent != null) request.headers['user-agent'] = userAgent;
     if (auth) {
