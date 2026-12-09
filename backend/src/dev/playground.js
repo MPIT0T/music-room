@@ -3,15 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { safeText } from '../validation.js';
 
-// Development only (see buildApp): a page to try the API by hand, at http://localhost:3000/dev.
-// It also mints access tokens without a password, so it must never be registered in production.
+// Development only: a page to try the API by hand at /dev. It mints access tokens without
+// a password, so buildApp never registers it in production.
 export default async function playgroundRoutes(app) {
   const pageUrl = new URL('./playground.html', import.meta.url);
-  // Fails at startup, not on the first visit, if the page is missing
   await readFile(pageUrl);
 
-  // Read on every visit: node --watch only restarts on imported .js files, so a page read
-  // once at startup would hide every edit of playground.html until the API restarts
   app.get('/dev', { schema: { hide: true } }, async (request, reply) =>
     reply
       .type('text/html; charset=utf-8')
@@ -21,7 +18,7 @@ export default async function playgroundRoutes(app) {
 
   const devUserBody = z.object({ displayName: safeText({ min: 1, max: 50 }) });
 
-  // Stand-in for login until POST /v1/sessions exists: creates a user with no email or password
+  // Creates a user with no email or password and returns a token for it
   app.post('/dev/users', { schema: { hide: true, body: devUserBody } }, async (request, reply) => {
     const [[user]] = await app.db.query(
       'INSERT INTO users (display_name) VALUES (?) RETURNING id, display_name, plan',
@@ -37,7 +34,7 @@ export default async function playgroundRoutes(app) {
     });
   });
 
-  // Access tokens live 15 minutes: the page asks for a new one instead of creating another user
+  // New token for an existing dev user
   app.post(
     '/dev/users/:id/token',
     { schema: { hide: true, params: z.object({ id: z.uuid() }) } },

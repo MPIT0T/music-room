@@ -1,3 +1,4 @@
+// Jamendo API client: the music catalog (search, track metadata, stream URLs).
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpProblem } from '../errors.js';
 

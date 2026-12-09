@@ -1,3 +1,4 @@
+// Members (invited users) of a room: the owner invites and removes, a member can leave.
 import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';

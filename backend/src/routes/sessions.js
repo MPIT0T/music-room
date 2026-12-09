@@ -1,3 +1,5 @@
+// Sessions: login (email/password or Google), refresh token rotation, logout.
+// Each route's behavior is documented in its schema (summary, description), shown in /docs.
 import { z } from 'zod';
 import { withTransaction } from '../db/tx.js';
 import { HttpProblem, problemSchema } from '../errors.js';
@@ -24,7 +26,7 @@ const loginBody = z.object({
   deviceId: z.uuid().nullish(),
 });
 
-// Response schemas also filter: a field not listed here (password_hash...) can never be sent
+// Response schemas also filter: a field not listed here can never be sent
 const userSchema = z.object({
   id: z.string(),
   email: z.string().nullable(),
@@ -35,7 +37,6 @@ const userSchema = z.object({
   providers: z.array(z.string()),
 });
 
-// provider is checked in the handler: the contract wants unsupported_provider, not validation_failed
 const oauthBody = z.object({
   provider: z.string().max(20),
   idToken: z.string().min(1).max(4096),
@@ -43,7 +44,6 @@ const oauthBody = z.object({
   deviceId: z.uuid().nullish(),
 });
 
-// 32 random bytes in base64url: anything else cannot be one of our tokens
 const refreshBody = z.object({
   refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
@@ -69,23 +69,19 @@ export default async function sessionsRoutes(app) {
     response: { 200: sessionSchema, 401: problemSchema, 403: problemSchema, 429: problemSchema },
   };
 
+  // Attempts are counted before argon2 runs, so parallel guesses cannot exceed the limit.
+  // A successful login gives its attempts back: only failures count in the end.
   app.post('/v1/sessions', { schema: loginSchema }, async (request) => {
     const { email, password, device, deviceId } = request.body;
     const { login, loginIp } = app.limits;
     const pair = `${request.ip}|${email}`;
 
-    // Every attempt is counted (atomic INCR) before argon2, not after a failure: otherwise
-    // parallel requests all read the counter before any failure is recorded, and N guesses
-    // get through instead of the limit. Once it is hit, even the right password is refused.
     const counts = await Promise.all([
       app.rateLimiter.consume(login, pair),
       app.rateLimiter.consume(loginIp, request.ip),
     ]);
     const blocked = counts.filter((count) => !count.allowed);
     if (blocked.length > 0) {
-      // A refused attempt never reaches argon2: give both counts back so they stay at the cap.
-      // Otherwise hammering one email would push the IP counter up and lock out a whole
-      // 42 cluster sharing that IP.
       await Promise.all([
         app.rateLimiter.refund(login, pair),
         app.rateLimiter.refund(loginIp, request.ip),
@@ -94,12 +90,9 @@ export default async function sessionsRoutes(app) {
     }
 
     const user = await findUserByEmail(app.db, email);
-    // No hash (unknown email, Google-only account): a dummy hash is verified, same cost
     if (!(await app.passwords.verify(user?.password_hash ?? null, password))) {
       throw new HttpProblem(401, 'invalid_credentials');
     }
-    // Right password: not a guess. The pair forgets its failures; the IP gets its attempt back,
-    // so a whole 42 cluster behind one IP is only limited by its failures
     await Promise.all([
       app.rateLimiter.reset(login, pair),
       app.rateLimiter.refund(loginIp, request.ip),
@@ -145,7 +138,6 @@ export default async function sessionsRoutes(app) {
       throw new HttpProblem(409, 'password_login_required');
     }
 
-    // aud and azp show which client (web, Android) asked: enough to debug a misconfigured app
     request.log.info(
       { aud: claims.aud, azp: claims.azp, outcome: result.outcome, userId: result.userId },
       'google sign-in',
@@ -154,6 +146,7 @@ export default async function sessionsRoutes(app) {
     return { ...result.session, user: toPublicUser(result.user) };
   });
 
+  // Retried once if two first sign-ins with the same Google account race on a unique key
   async function signInOnce(claims, { device, deviceId }) {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -168,8 +161,6 @@ export default async function sessionsRoutes(app) {
           return { ...account, session, user: await findUserById(conn, account.userId) };
         });
       } catch (err) {
-        // Two first sign-ins with the same Google account raced (duplicate email or link):
-        // the replay finds the account the other one created and logs in
         if (attempt >= 2 || err.errno !== 1062) throw err;
       }
     }
@@ -189,7 +180,6 @@ export default async function sessionsRoutes(app) {
   app.post('/v1/sessions/refresh', { schema: refreshSchema }, async (request) => {
     const result = await withTransaction(app.db, async (conn) => {
       const rotation = await rotateSession(conn, app.tokens, request.body.refreshToken);
-      // Same transaction: the device row is locked, the account cannot vanish in between
       if (rotation.outcome === 'rotated') rotation.user = await findUserById(conn, rotation.userId);
       return rotation;
     });
@@ -197,7 +187,6 @@ export default async function sessionsRoutes(app) {
     if (result.outcome === 'invalid') throw new HttpProblem(401, 'invalid_refresh_token');
     if (result.outcome === 'conflict') throw new HttpProblem(409, 'refresh_conflict');
     if (result.outcome === 'reused') {
-      // After the commit: withTransaction may replay its function, side effects go here
       disconnectDevice(app, result.deviceId);
       request.log.warn(
         { userId: result.userId, deviceId: result.deviceId },

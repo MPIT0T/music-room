@@ -1,3 +1,5 @@
+// Devices of the signed-in user (one per session) and control delegations: the owner of a device
+// can let a friend control what it plays, for a limited time.
 import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';
@@ -31,7 +33,6 @@ import { findUserById } from '../users/repo.js';
 export default async function devicesRoutes(app) {
   app.addHook('onRequest', requireAuth);
 
-  // ownerId stays internal: it is always the caller here
   async function present(device, request) {
     return {
       id: device.id,
@@ -47,7 +48,7 @@ export default async function devicesRoutes(app) {
     };
   }
 
-  // Someone else's device answers 404, like an unknown one: ids reveal nothing
+  // Someone else's device answers 404, like an unknown one
   async function ownDeviceOr404(request) {
     const device = await findDevice(app.db, request.params.id);
     if (device == null || !canManageDelegations(device, request.userId)) {
@@ -121,8 +122,6 @@ export default async function devicesRoutes(app) {
     }
 
     const delegation = await withTransaction(app.db, async (conn) => {
-      // Locked: an unfriend running at the same time waits for this COMMIT, then removes
-      // the delegation written here (friends/repo.js removeFriendship)
       const isFriend = await areFriends(conn, device.ownerId, delegateId, { lock: true });
       const verdict = canDelegateTo(device, request.userId, delegateId, isFriend);
       if (!verdict.allowed) {

@@ -1,3 +1,5 @@
+// Rooms: create, list, read, edit (optimistic locking with ETag / If-Match), delete.
+// Free accounts are limited by users/plan.js.
 import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';
@@ -78,7 +80,6 @@ export default async function roomsRoutes(app) {
 
   app.post('/v1/rooms', { schema: createSchema }, async (request, reply) => {
     const room = await withTransaction(app.db, async (conn) => {
-      // The owner row stays locked: two creations at once cannot both pass the free limit
       const plan = await lockPlan(conn, request.userId);
       if (plan == null) throw new HttpProblem(401, 'unauthorized');
       if (plan === 'free') {

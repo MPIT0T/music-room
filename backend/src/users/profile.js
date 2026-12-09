@@ -1,6 +1,5 @@
-// Profile reads for /v1/me and /v1/users/:id, grouped by visibility (contract, ACC-8):
-// public = every signed-in user, friends = accepted friends, private = the owner only.
-
+// Profile reads, grouped by visibility: public = every signed-in user,
+// friends = accepted friends only, private = the owner only.
 import { areFriends } from '../friends/repo.js';
 
 export async function genresOf(db, userId) {
@@ -35,7 +34,7 @@ const publicGroup = (row, genres) => ({
 });
 const friendsGroup = (row) => ({ city: row.city, phone: row.phone });
 
-// The `me` object of the contract; null if the account no longer exists
+// Full profile of the signed-in user; null if the account no longer exists
 export async function loadMe(db, userId) {
   const row = await profileRow(db, userId, { withPrivate: true });
   if (!row) return null;
@@ -51,7 +50,7 @@ export async function loadMe(db, userId) {
   };
 }
 
-// What `viewerId` may see of `userId`: never the private group (see /v1/me for that)
+// What viewerId may see of userId: public group, plus the friends group if they are friends
 export async function loadProfile(db, viewerId, userId) {
   const row = await profileRow(db, userId, { withPrivate: false });
   if (!row) return null;

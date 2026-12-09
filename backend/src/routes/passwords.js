@@ -1,3 +1,5 @@
+// Password reset by email link, and password change for a signed-in user.
+// Both sign out the other devices.
 import { z } from 'zod';
 import { withTransaction } from '../db/tx.js';
 import { HttpProblem, problemSchema } from '../errors.js';
@@ -13,7 +15,6 @@ import { rateLimit } from '../security/rate-limit.js';
 const resetRequestBody = z.object({ email: emailField });
 
 const resetConfirmBody = z.object({
-  // Exactly what issueEmailToken produces: anything else never reaches SQL
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   newPassword: passwordField,
 });
@@ -34,7 +35,6 @@ export default async function passwordsRoutes(app) {
     body: resetRequestBody,
     response: { 202: z.null(), 429: problemSchema },
   };
-  // Limited before the lookup: an unknown email is throttled exactly like a real one
   const requestLimit = rateLimit(app.limits.passwordReset, (request) => request.body.email);
 
   app.post(
@@ -43,7 +43,6 @@ export default async function passwordsRoutes(app) {
     async (request, reply) => {
       const { email } = request.body;
       const [[user]] = await app.db.query('SELECT id FROM users WHERE email = ?', [email]);
-      // Known account: one extra write (about 1 ms) that the 3/h limit keeps from being measured
       if (user) {
         const token = await withTransaction(app.db, (conn) =>
           issueEmailToken(conn, user.id, 'reset_password'),
@@ -69,20 +68,17 @@ export default async function passwordsRoutes(app) {
     const userId = await withTransaction(app.db, async (conn) => {
       const owner = await consumeEmailToken(conn, token, 'reset_password');
       if (!owner) return null;
-      // Hashed only once the token is known to be good: a random token costs no argon2 work
       const hash = await app.passwords.hash(newPassword);
       await conn.query(
         `UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, NOW(3))
          WHERE id = ?`,
         [hash, owner],
       );
-      // Whoever knew the old password (or stole a session) is signed out everywhere
       await revokeUserSessions(conn, owner);
       return owner;
     });
     if (!userId) throw new HttpProblem(400, 'invalid_token');
 
-    // After the commit: withTransaction may replay its function
     disconnectUser(app, userId);
     request.log.info({ userId }, 'password reset');
     return reply.code(204).send();

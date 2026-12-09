@@ -1,3 +1,6 @@
+// Realtime layer (Socket.IO). Clients only listen: every write goes through the REST API, which
+// then emits events. A socket authenticates with its access token, joins user:<id> and
+// device:<id>, and subscribes to the rooms it can see. The Redis adapter spans API instances.
 import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { pub, sub, redis } from './redis.js';
@@ -9,9 +12,9 @@ import { isDeviceOnline } from '../devices/presence.js';
 import { emitPlayback } from '../rooms/events.js';
 import { pauseRoomsOfDevice } from '../rooms/playback.js';
 
-// Same client context as the HTTP logs: platform, model and app version
 const clientContext = (socket) => parseUserAgent(socket.handshake.headers?.['user-agent']);
 
+// Handshake: verifies the access token. Rejections are logged with a cap per IP.
 export function authenticateSocket(tokens, log, { rateLimiter, limits } = {}) {
   return async (socket, next) => {
     try {
@@ -20,10 +23,8 @@ export function authenticateSocket(tokens, log, { rateLimiter, limits } = {}) {
       socket.data.deviceId = deviceId;
       next();
     } catch (err) {
-      // No account behind these: without a cap, anyone could fill the logs for free
       const logged = await rateLimiter?.consume(limits.socketRejectedLog, socket.handshake.address);
       if (logged?.allowed !== false) {
-        // err.message is a fixed text or a jose code: the token itself is never logged
         log?.warn(
           { ...clientContext(socket), result: 'rejected', reason: err.message },
           'socket handshake rejected',
@@ -34,9 +35,7 @@ export function authenticateSocket(tokens, log, { rateLimiter, limits } = {}) {
   };
 }
 
-// After authenticateSocket. Socket.IO only connects a tick after next(), so the room is joined
-// here: sockets opened in a burst count each other, and a refused one has nothing to undo.
-// Counted on this instance only: with several, the real cap is this limit on each of them.
+// Caps connections per user: a rate limit, and MAX_SOCKETS_PER_USER open at once
 export function limitConnections(io, { rateLimiter, limits, log }) {
   return async (socket, next) => {
     const { userId, deviceId } = socket.data;
@@ -82,9 +81,9 @@ export function socketSetup(
   return io;
 }
 
+// Per-socket setup: joins user:<id> and device:<id>, listens to subscribe / unsubscribe
 export function handleConnection(socket, { db, log, rateLimiter, limits }) {
   const { userId, deviceId } = socket.data;
-  // Every line about this connection says who, from which device and app version
   const socketLog = log?.child({
     socketId: socket.id,
     userId,
@@ -116,6 +115,7 @@ export function handleSocketClosing(app, io) {
   });
 }
 
+// subscribe { roomId }: joins room:<id> if the user can see the room. Acks { ok, version | code }.
 export function subscribeHandler(socket, db, log, allowed = async () => true) {
   return async (payload, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
@@ -140,6 +140,7 @@ export function subscribeHandler(socket, db, log, allowed = async () => true) {
   };
 }
 
+// When a device loses its last socket, pauses the rooms it was playing
 export function deviceOfflineHandler(io, redis, socket, log) {
   return async () => {
     const { deviceId } = socket.data;

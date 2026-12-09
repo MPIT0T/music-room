@@ -1,3 +1,4 @@
+// Profile routes: my profile (read, edit), my plan, and other users' profiles.
 import { z } from 'zod';
 import { withTransaction } from '../db/tx.js';
 import { HttpProblem, problemSchema, problems } from '../errors.js';
@@ -39,7 +40,7 @@ const profileSchema = z.object({
   friends: friendsGroup.nullable().describe('null unless self or accepted friend'),
 });
 
-// '' is stored as "no value", like null
+// '' clears the field (stored as null)
 const optionalText = (schema) =>
   schema
     .nullable()
@@ -48,7 +49,7 @@ const optionalText = (schema) =>
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-// Strict: an unknown or read-only field (email, plan, avatarUrl, id) is a 400, never ignored
+// Strict: an unknown or read-only field is a 400, never ignored
 const patchBody = z.strictObject({
   displayName: safeText({ min: 1, max: 50 }).optional(),
   bio: optionalText(safeText({ max: 500, multiline: true })),
@@ -58,7 +59,6 @@ const patchBody = z.strictObject({
     z
       .string()
       .trim()
-      // '' is accepted here so that it can clear the field, like the other optional texts
       .regex(/^([0-9 +().-]{3,30})?$/, 'digits, spaces and + ( ) . - only'),
   ),
   birthDate: z.iso
@@ -82,7 +82,6 @@ export default async function meRoutes(app) {
 
   async function me(userId) {
     const result = await loadMe(app.db, userId);
-    // Valid access token for an account deleted meanwhile
     if (!result) throw new HttpProblem(401, 'unauthorized');
     return result;
   }
@@ -120,8 +119,6 @@ export default async function meRoutes(app) {
       const sent = (field) => body[field] !== undefined;
 
       await withTransaction(app.db, async (conn) => {
-        // One fixed statement: each column is kept unless its flag says it was sent.
-        // The SQL never depends on the request, and only these columns can ever change.
         await conn.query(
           `UPDATE users SET
              display_name = IF(?, ?, display_name),
@@ -147,7 +144,6 @@ export default async function meRoutes(app) {
               'SELECT COUNT(*) AS found FROM genres WHERE id IN (?)',
               [ids],
             );
-            // Thrown inside the transaction: the profile fields above are rolled back too
             if (Number(found) !== ids.length) throw new HttpProblem(400, 'unknown_genre');
           }
           await conn.query('DELETE FROM user_genres WHERE user_id = ?', [request.userId]);
@@ -207,7 +203,6 @@ export default async function meRoutes(app) {
     },
     async (request) => {
       const id = request.params.id.toLowerCase();
-      // Malformed, too long or unknown: the same 404 (contract)
       const profile = UUID.test(id) ? await loadProfile(app.db, request.userId, id) : null;
       if (!profile) throw new HttpProblem(404, 'user_not_found');
       return profile;

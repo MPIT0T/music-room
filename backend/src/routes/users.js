@@ -1,3 +1,5 @@
+// Sign-up and email verification. Answers never reveal whether an email has an account:
+// same status and same timing for known and unknown emails.
 import { z } from 'zod';
 import { withTransaction } from '../db/tx.js';
 import { dbErrorProblem } from '../db/errors.js';
@@ -17,7 +19,7 @@ const signupBody = z.object({
   displayName: safeText({ min: 1, max: 50 }),
 });
 
-// Exactly what issueEmailToken produces (32 bytes in base64url): anything else never reaches SQL
+// Format of the tokens made by issueEmailToken
 const verifyBody = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 
 const resendBody = z.object({ email: emailField });
@@ -39,7 +41,6 @@ export default async function usersRoutes(app) {
     { schema: signupSchema, preHandler: signupLimit },
     async (request, reply) => {
       const { email, password, displayName } = request.body;
-      // Hashed even when the email exists: it is the slow part, so both answers take as long
       const passwordHash = await app.passwords.hash(password);
 
       let token;
@@ -52,7 +53,6 @@ export default async function usersRoutes(app) {
           return issueEmailToken(conn, user.id, 'verify_email');
         });
       } catch (err) {
-        // Left to the global handler this would be "409 email_taken": anyone could test addresses
         if (dbErrorProblem(err)?.code !== 'email_taken') throw err;
       }
 
@@ -95,7 +95,6 @@ export default async function usersRoutes(app) {
     body: resendBody,
     response: { 202: accepted, 429: problemSchema },
   };
-  // Limited before the account lookup: an unknown email is throttled exactly like a real one
   const resendLimit = rateLimit(app.limits.resendVerification, (request) => request.body.email);
 
   app.post(
@@ -107,7 +106,6 @@ export default async function usersRoutes(app) {
         'SELECT id, display_name FROM users WHERE email = ? AND email_verified_at IS NULL',
         [email],
       );
-      // Unverified account: one extra write (about 1 ms) that the 1/min limit keeps from being measured
       if (user) {
         const token = await withTransaction(app.db, (conn) =>
           issueEmailToken(conn, user.id, 'verify_email'),

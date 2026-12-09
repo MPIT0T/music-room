@@ -1,8 +1,8 @@
+// Error responses: every error is sent as application/problem+json (RFC 9457) with a stable `code`.
 import { z } from 'zod';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import { dbErrorProblem } from './db/errors.js';
 
-// Body of every error response, for route documentation (response: { 429: problemSchema })
 export const problemSchema = z
   .object({
     type: z.string(),
@@ -19,10 +19,9 @@ export const problemSchema = z
 export const problems = (...statuses) =>
   Object.fromEntries(statuses.map((status) => [status, problemSchema]));
 
-// Thrown by routes for expected failures; the handler turns it into problem+json
+// Thrown by routes for expected failures. `cause` is for the logs only, never sent.
 export class HttpProblem extends Error {
   constructor(status, code, { title = defaultTitle(code), detail, headers, cause } = {}) {
-    // cause: internal reason for the logs and CLI scripts, never sent to the client
     super(title, { cause });
     this.status = status;
     this.code = code;
@@ -37,7 +36,7 @@ function defaultTitle(code) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-// Codes for errors raised by Fastify itself (bad JSON, body too large...), by status
+// Codes for errors raised by Fastify itself (bad JSON, body too large...)
 const FRAMEWORK_CODES = {
   400: 'bad_request',
   404: 'not_found',
@@ -49,7 +48,6 @@ const FRAMEWORK_CODES = {
 };
 
 function sendProblem(request, reply, { status, code, title = defaultTitle(code), detail, errors }) {
-  // RFC 9457: a relative `type` is allowed; it identifies the problem, it does not have to resolve
   return reply
     .code(status)
     .type('application/problem+json')
@@ -64,6 +62,8 @@ function sendProblem(request, reply, { status, code, title = defaultTitle(code),
     });
 }
 
+// Global error handler, in order: validation (400), HttpProblem, known database errors,
+// Fastify 4xx, then anything else as a 500 whose details only go to the logs
 export function registerProblemHandlers(app) {
   app.setErrorHandler((err, request, reply) => {
     if (hasZodFastifySchemaValidationErrors(err)) {
@@ -79,7 +79,6 @@ export function registerProblemHandlers(app) {
       return sendProblem(request, reply, err);
     }
 
-    // Duplicate key, row still referenced, missing referenced row : code 4xx, not a bug
     const dbProblem = dbErrorProblem(err);
     if (dbProblem) return sendProblem(request, reply, dbProblem);
 
@@ -91,9 +90,6 @@ export function registerProblemHandlers(app) {
       });
     }
 
-    // Anything else is a bug: details in the logs, nothing internal in the response.
-    // SQL errors carry the statement with its values (emails, hashes) and messages quoting
-    // them: only their codes are logged.
     const logged = err.sqlState
       ? { errno: err.errno, code: err.code, sqlState: err.sqlState }
       : { err };

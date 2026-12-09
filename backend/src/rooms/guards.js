@@ -1,3 +1,4 @@
+// Loads a room if the user may see it, null otherwise: a hidden room looks like a missing one.
 import { z } from 'zod';
 import { canView, roleOf } from './access.js';
 import { findRoomForUser } from './repo.js';

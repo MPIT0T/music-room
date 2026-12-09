@@ -1,3 +1,4 @@
+// Demo data (4 users, 2 rooms with votes) built from real Jamendo tracks. Runs once.
 import { pool } from './pool.js';
 import { withTransaction } from './tx.js';
 import { passwords } from '../auth/passwords.js';
@@ -36,7 +37,6 @@ const USERS = [
   },
 ];
 
-// name stored in the genres table, tag used to query Jamendo
 const GENRES = [
   { name: 'Pop', tag: 'pop' },
   { name: 'Rock', tag: 'rock' },
@@ -50,7 +50,6 @@ const GENRES = [
   { name: 'Ambient', tag: 'ambient' },
 ];
 
-// most popular tracks of each genre, referenced below as `${tag}-${rank}`
 const TRACKS_PER_GENRE = 2;
 
 const ROOMS = [
@@ -86,7 +85,7 @@ const ROOMS = [
 
 const music = new JamendoClient({ clientId });
 
-// most popular playable tracks of a genre, keyed `${tag}-${rank}` for the ROOMS above
+// Most popular tracks of a genre, keyed `${tag}-${rank}` as used in ROOMS
 async function topJamendoTracks(tag) {
   const tracks = await music.topTracks(tag, { limit: TRACKS_PER_GENRE });
   if (tracks.length < TRACKS_PER_GENRE) {
@@ -103,7 +102,6 @@ if (existing.length > 0) {
   process.exit(0);
 }
 
-// network calls and hashing stay outside the transaction (it may be replayed)
 const tracks = [];
 for (const g of GENRES) tracks.push(...(await topJamendoTracks(g.tag)));
 const hashes = await Promise.all(USERS.map(() => passwords.hash(password)));

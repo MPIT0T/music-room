@@ -1,5 +1,8 @@
+// Realtime events (Socket.IO). Sockets join room:<id> when they subscribe to a room, and
+// user:<id> / device:<id> at connection. io is absent in tests: every call is then a no-op.
 const channel = (roomId) => `room:${roomId}`;
 
+// Tells subscribers the room changed; clients reload what `change` names
 export function emitRoomChanged(io, room, change) {
   io?.to(channel(room.id)).emit('room.changed', {
     roomId: room.id,
@@ -8,15 +11,17 @@ export function emitRoomChanged(io, room, change) {
   });
 }
 
-// playback is null when nothing plays
+// New playback state (null when nothing plays)
 export function emitPlayback(io, roomId, playback, activeDeviceId = null) {
   io?.to(channel(roomId)).emit('room.playback', { roomId, playback, activeDeviceId });
 }
 
+// Tells a device to stop playing a room (it is no longer the player)
 export function emitPlaybackStop(io, roomId, deviceId) {
   io?.to(`device:${deviceId}`).emit('room.playback.stop', { roomId });
 }
 
+// Unsubscribes sockets that may no longer see the room
 export function closeRoomChannel(io, roomId) {
   io?.in(channel(roomId)).socketsLeave(channel(roomId));
 }

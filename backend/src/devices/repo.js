@@ -1,3 +1,4 @@
+// Devices (one per signed-in app install) and control delegations to friends (database access).
 function toDevice(row) {
   return {
     id: row.id,

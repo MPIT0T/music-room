@@ -1,11 +1,12 @@
+// Sessions: one row per device, holding a hashed refresh token. The access token (JWT) is
+// short-lived; the refresh token is rotated on each use and a replayed old one revokes the device.
 import { createHash, randomBytes } from 'node:crypto';
 import { ACCESS_TOKEN_TTL_SECONDS } from './tokens.js';
 
 export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
-// Two refreshes sent at the same time by the app are a client bug, not a theft
+// Two refreshes sent within this delay are a client race, not a theft
 export const REFRESH_GRACE_SECONDS = 10;
 
-// Only the hash is stored: a leaked devices table gives no usable refresh token
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
 function newRefreshToken() {
@@ -23,17 +24,14 @@ async function sessionFor(tokens, { userId, deviceId, refreshToken }) {
   };
 }
 
-// Opens a session on a device: reuses the user's own row when deviceId points to one
-// (contract "Champ deviceId"), otherwise creates a device. Runs inside a transaction.
+// Opens a session: reuses the device row when deviceId is one of the user's devices
+// (another user's id is silently ignored), otherwise creates one. Runs inside a transaction.
 export async function openSession(conn, tokens, { userId, device, deviceId }) {
   const refresh = newRefreshToken();
   const fields = [device.name, device.platform, device.model ?? null, device.appVersion ?? null];
 
   let id = null;
   if (deviceId) {
-    // user_id in the WHERE: another user's id is silently ignored, nothing to reveal.
-    // previous_refresh_hash is cleared, not set to the old token: a late refresh with it
-    // must look like an unknown token, not like a stolen one (that would revoke this session)
     const [result] = await conn.query(
       `UPDATE devices
        SET name = ?, platform = ?, model = ?, app_version = ?,
@@ -58,18 +56,14 @@ export async function openSession(conn, tokens, { userId, device, deviceId }) {
   return sessionFor(tokens, { userId, deviceId: id, refreshToken: refresh.token });
 }
 
-/**
- * Rotates a refresh token. Runs inside a transaction and returns an outcome instead of
- * throwing: the "reused" revocation must be committed, a throw would roll it back.
- * - rotated: new session; the old token is kept as previous_refresh_hash
- * - conflict: the previous token, replayed within the grace window
- * - reused: the previous token, replayed later: the device's session is revoked
- * - invalid: unknown, expired or revoked
- */
+// Rotates a refresh token (row locked FOR UPDATE, so concurrent refreshes are serialized).
+// Returns an outcome instead of throwing, so the "reused" revocation gets committed:
+// - rotated: new session; the old token is kept as previous_refresh_hash
+// - conflict: the previous token, replayed within the grace window
+// - reused: the previous token, replayed later: theft suspected, the device is signed out
+// - invalid: unknown, expired or revoked
 export async function rotateSession(conn, tokens, refreshToken) {
   const hash = sha256(refreshToken);
-  // FOR UPDATE: two concurrent refreshes with the same token are serialized, the second
-  // one sees the first one's rotation. Times are compared in SQL, on the database clock.
   const [[row]] = await conn.query(
     `SELECT id, user_id,
             refresh_hash = ? AS is_current,
@@ -106,7 +100,7 @@ export async function rotateSession(conn, tokens, refreshToken) {
   };
 }
 
-// Logout and theft detection. The devices row stays: control_delegations cascade on it.
+// Signs a device out (logout, theft detection). The device row itself is kept.
 export async function clearRefresh(db, { userId, deviceId }) {
   await db.query(
     `UPDATE devices
@@ -116,7 +110,7 @@ export async function clearRefresh(db, { userId, deviceId }) {
   );
 }
 
-// Password reset (every device) and password change (every device but the current one).
+// Signs out every device of a user, optionally but one (password change).
 // Returns the revoked device ids, so their sockets can be closed after the commit.
 export async function revokeUserSessions(conn, userId, { exceptDeviceId = null } = {}) {
   const [rows] = await conn.query(

@@ -1,3 +1,4 @@
+// Applies the SQL files of migrations/ not applied yet, in name order (tracked in schema_migrations).
 import { readdir, readFile } from 'node:fs/promises';
 import mysql from 'mysql2/promise';
 

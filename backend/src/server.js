@@ -1,3 +1,4 @@
+// Entry point: builds the app, attaches Socket.IO to its HTTP server, handles graceful shutdown.
 import { buildApp } from './app.js';
 import { socketSetup, handleSocketClosing } from './utils/socket.js';
 

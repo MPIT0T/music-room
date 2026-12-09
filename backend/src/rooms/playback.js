@@ -1,11 +1,9 @@
-// Playback state of a room, written by the owner phone (the only player) and read by the others.
-// Redis only: it changes every few seconds and losing it costs a pause, not data.
+// Playback state of a room, stored in Redis only: it changes every few seconds and losing it
+// costs a pause, not data. The sound comes out of one device (the "active device").
 const key = (roomId) => `playback:${roomId}`;
-// A party lasts hours: the state of an abandoned room expires on its own
 const TTL_SECONDS = 24 * 60 * 60;
 
-// playing is the playing item from findPlaying. A state saved for another item (written just
-// before a skip) is stale: the current track is then reported paused at 0.
+// State of the playing item; a state saved for a previous item is reported as paused at 0
 export async function readPlayback(redis, roomId, playing) {
   if (playing == null) return null;
   const raw = await redis.get(key(roomId));
@@ -20,7 +18,7 @@ export async function readPlayback(redis, roomId, playing) {
   };
 }
 
-// at is the server time of the write: clients add (now - at) to positionMs while playing
+// `at` is the server time of the write: clients add (now - at) to positionMs while playing
 export async function writePlayback(redis, roomId, playing, { playing: isPlaying, positionMs }) {
   const state = {
     roomTrackId: playing.id,
@@ -37,11 +35,9 @@ export async function clearPlayback(redis, roomId) {
   await redis.del(key(roomId));
 }
 
-// The device the sound of a room comes out of (one of the owner's devices), kept apart from the
-// state: it survives skips and an empty queue, and only the owner changes it.
+// Active device of a room, and the reverse index (rooms played by a device) used to pause
+// them when the device goes offline
 const deviceKey = (roomId) => `playback-device:${roomId}`;
-// Reverse index: the rooms a device was made the player of. Read when the device goes offline,
-// to pause what it was playing without scanning every room.
 const roomsKey = (deviceId) => `device-rooms:${deviceId}`;
 
 export async function readActiveDevice(redis, roomId) {
@@ -57,7 +53,7 @@ export async function writeActiveDevice(redis, roomId, deviceId) {
     .exec();
 }
 
-// SET NX: two owner devices pressing play at once, the first one becomes the player.
+// Makes the device the player if the room has none (SET NX: the first one wins).
 // Returns the active device after the call.
 export async function claimActiveDevice(redis, roomId, deviceId) {
   const [[, claimed]] = await redis
@@ -79,16 +75,13 @@ export async function clearActiveDevice(redis, roomId) {
   await redis.del(deviceKey(roomId));
 }
 
-// The device lost its last socket: every room it still plays is paused where it was, so remotes
-// stop their progress bar. Returns [{ roomId, playback }] for the rooms that changed.
-// Not atomic with a command sent at the very same moment: the later write wins, which at worst
-// leaves one state the device never played; the next command or transfer fixes it.
+// Called when a device loses its last socket: pauses every room it plays.
+// Returns [{ roomId, playback }] for the rooms that changed.
 export async function pauseRoomsOfDevice(redis, deviceId, now = new Date()) {
   const roomIds = await redis.smembers(roomsKey(deviceId));
   const paused = [];
   for (const roomId of roomIds) {
     if ((await readActiveDevice(redis, roomId)) !== deviceId) {
-      // Transferred since, or room deleted: forget it
       await redis.srem(roomsKey(deviceId), roomId);
       continue;
     }

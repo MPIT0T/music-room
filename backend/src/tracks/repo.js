@@ -1,3 +1,4 @@
+// Local copy of catalog tracks: clients only ever see our track ids, never Jamendo's.
 function fromRow(row) {
   return {
     id: row.id,

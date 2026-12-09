@@ -1,3 +1,5 @@
+// Vote queue of a room (room_tracks): each item is 'queued', 'playing' or 'played'.
+// Order: most votes first, ties go to the oldest proposal. One vote per user per item.
 import { withTransaction } from '../db/tx.js';
 import { publicTrack } from '../tracks/repo.js';
 
@@ -19,7 +21,7 @@ function toItem(row) {
   };
 }
 
-// Active items only (played ones are history). Ties on votes go to the oldest proposal.
+// The playing item and the queue, in vote order (played items are history)
 export async function listQueue(db, roomId, userId) {
   const [rows] = await db.query(
     `SELECT rt.id, rt.status, rt.added_by, rt.created_at,
@@ -39,7 +41,7 @@ export async function listQueue(db, roomId, userId) {
   };
 }
 
-// One item, scoped to its room: an item id from another room is "not found"
+// One item of the room (an item of another room is not found)
 export async function findItem(db, roomId, itemId, userId) {
   const [[row]] = await db.query(
     `SELECT rt.id, rt.status, rt.added_by, rt.created_at,
@@ -54,7 +56,7 @@ export async function findItem(db, roomId, itemId, userId) {
   return row ? toItem(row) : null;
 }
 
-// The playing item, or null: what the playback state refers to
+// The playing item, or null
 export async function findPlaying(db, roomId) {
   const [[row]] = await db.query(
     "SELECT id, track_id FROM room_tracks WHERE room_id = ? AND status = 'playing'",
@@ -63,8 +65,8 @@ export async function findPlaying(db, roomId) {
   return row ? { id: row.id, trackId: row.track_id } : null;
 }
 
-// uq_room_active_track rejects a track already queued or playing: we return that item instead.
-// Two tries, because the duplicate can turn 'played' (skip) between our INSERT and our SELECT.
+// Proposes a track. If it is already queued or playing (unique key), returns that item instead,
+// with created: false.
 export async function addTrack(db, roomId, trackId, userId) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -85,8 +87,7 @@ export async function addTrack(db, roomId, trackId, userId) {
   throw new Error('room_tracks: duplicate key without an active row');
 }
 
-// The votes primary key (room_track_id, user_id) allows one vote per user: voting twice is a no-op.
-// Returns whether something changed.
+// Voting twice is a no-op (primary key). Returns whether something changed.
 export async function vote(db, itemId, userId) {
   try {
     await db.query('INSERT INTO votes (room_track_id, user_id) VALUES (?, ?)', [itemId, userId]);
@@ -106,12 +107,11 @@ export async function unvote(db, itemId, userId) {
 }
 
 export const STALE = Symbol('stale');
-// Ends the playing item and starts the most voted queued one (same order as listQueue).
-// Returns the new playing item ({ id, trackId }), null if the queue was empty, undefined if the
-// room is gone.
+// Ends the playing item and starts the most voted one. The room row is locked so concurrent
+// skips run one after the other. Returns the new playing item, null if the queue was empty,
+// undefined if the room is gone, STALE if expectedItem is no longer the playing one.
 export async function skip(db, roomId, { expectedItem } = {}) {
   return withTransaction(db, async (conn) => {
-    // Lock the room row: concurrent skips of the same room run one after the other
     const [[room]] = await conn.query('SELECT id FROM rooms WHERE id = ? FOR UPDATE', [roomId]);
     if (!room) return undefined;
 
