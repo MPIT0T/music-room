@@ -11,6 +11,17 @@ export function emitRoomChanged(io, room, change) {
   });
 }
 
+// Tells clients a room list changed: a room created, deleted, or turned public or private.
+// Every socket when the room is or was public, else only the owner's.
+export function emitRoomsChanged(io, room, previous = room) {
+  const data = { roomId: room.id };
+  if (room.visibility === 'public' || previous.visibility === 'public') {
+    io?.emit('rooms.changed', data);
+  } else {
+    io?.to(`user:${room.ownerId}`).emit('rooms.changed', data);
+  }
+}
+
 // New playback state (null when nothing plays)
 export function emitPlayback(io, roomId, playback, activeDeviceId = null) {
   io?.to(channel(roomId)).emit('room.playback', { roomId, playback, activeDeviceId });

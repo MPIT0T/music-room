@@ -14,6 +14,8 @@ const tracks = {};
 // Records what the routes send through Socket.IO, without a socket server
 const sent = [];
 const fakeIo = {
+  // io.emit: every connected socket
+  emit: (event, data) => sent.push({ to: '*', event, data }),
   to: (channel) => ({ emit: (event, data) => sent.push({ to: channel, event, data }) }),
   in: (target) => ({
     socketsLeave: (channel) => sent.push({ in: target, leave: channel }),
@@ -78,6 +80,7 @@ const auth = (user) => ({ authorization: `Bearer ${user.token}` });
 async function createRoom(user, payload) {
   const res = await app.inject({ method: 'POST', url: '/v1/rooms', headers: auth(user), payload });
   assert.equal(res.statusCode, 201);
+  sent.length = 0; // its rooms.changed is tested in rooms.test.js
   return res.json();
 }
 

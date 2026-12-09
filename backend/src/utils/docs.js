@@ -50,6 +50,13 @@ Only \`room.playback\` carries the state itself.
   \`deleted\` (the room is gone, the subscription is closed).
 
 
+- **rooms.changed** \`{ roomId }\`, when a room is created, deleted, or turned public or
+
+  private: to every socket when the room is or was public, else to its owner's sockets.
+
+  GET /v1/rooms again.
+
+
 - **room.playback** \`{ roomId, playback, activeDeviceId }\`, to the room subscribers: same
 
   fields as GET /v1/rooms/{id}/playback (\`playback\` is null when nothing plays).

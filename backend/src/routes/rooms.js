@@ -5,7 +5,12 @@ import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';
 import { withTransaction } from '../db/tx.js';
 import { canManage } from '../rooms/access.js';
-import { closeRoomChannel, emitRoomChanged, keepOnlyUsersInChannel } from '../rooms/events.js';
+import {
+  closeRoomChannel,
+  emitRoomChanged,
+  emitRoomsChanged,
+  keepOnlyUsersInChannel,
+} from '../rooms/events.js';
 import { loadVisibleRoom } from '../rooms/guards.js';
 import {
   countOwnedRooms,
@@ -73,7 +78,8 @@ export default async function roomsRoutes(app) {
       'both required, who send their position in X-Location). The owner is never restricted. ' +
       '409 beacon_taken if another room already uses `beaconMinor`. Free accounts host one ' +
       'public room open to everyone, without beacon: 403 premium_required (fields listed in ' +
-      '`errors`) or 403 room_limit_reached.',
+      '`errors`) or 403 room_limit_reached. Then sends `rooms.changed`: to every client for a ' +
+      'public room, to the owner only for a private one.',
     security: [{ bearerAuth: [] }],
     body: createRoomBody,
     response: { 201: roomResponse, ...problems(400, 401, 403, 409, 429) },
@@ -96,6 +102,7 @@ export default async function roomsRoutes(app) {
       }
       return insertRoom(conn, request.userId, request.body);
     });
+    emitRoomsChanged(app.io, room);
     return reply
       .code(201)
       .header('etag', etag(room))
@@ -149,7 +156,8 @@ export default async function roomsRoutes(app) {
       '428 without it, 412 if the room changed since. Returns the room with its new ETag. ' +
       '409 beacon_taken if another room already uses `beaconMinor`. Subscribers then ' +
       'receive `room.changed` with `change: "settings"` and the new version; when the room ' +
-      'turns private, sockets of users who are neither owner nor member then leave it. A free owner ' +
+      'turns private, sockets of users who are neither owner nor member then leave it. A ' +
+      'change of `visibility` also sends `rooms.changed` to every client. A free owner ' +
       'gets 403 premium_required when setting a premium value (private, invited, place_time, ' +
       'beacon); values already stored are kept, so a room made on premium stays as it is.',
     security: [{ bearerAuth: [] }],
@@ -186,6 +194,7 @@ export default async function roomsRoutes(app) {
       const members = await listMembers(app.db, room.id);
       keepOnlyUsersInChannel(app.io, room.id, [room.ownerId, ...members.map((m) => m.userId)]);
     }
+    if (room.visibility !== visible.room.visibility) emitRoomsChanged(app.io, room, visible.room);
     return reply.header('etag', etag(room)).send(room);
   });
 
@@ -194,7 +203,8 @@ export default async function roomsRoutes(app) {
     summary: 'Delete a room',
     description:
       'Owner only. Deletes the room with its queue, votes and members, then sends ' +
-      '`room.changed` with `change: "deleted"` to subscribers and removes them from the room. ' +
+      '`room.changed` with `change: "deleted"` to subscribers and removes them from the room, ' +
+      'and `rooms.changed` to every client (to the owner only for a private room). ' +
       '404 if the room does not exist or is not visible to the caller, 403 if the caller can ' +
       'see it but is not the owner.',
     security: [{ bearerAuth: [] }],
@@ -215,6 +225,7 @@ export default async function roomsRoutes(app) {
 
     emitRoomChanged(app.io, { ...room, version: room.version + 1 }, 'deleted');
     closeRoomChannel(app.io, room.id);
+    emitRoomsChanged(app.io, room);
     return reply.code(204).send();
   });
 }

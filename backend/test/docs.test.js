@@ -66,6 +66,7 @@ test('the real-time contract is described at the top of /docs, every event inclu
   const events = [
     'subscribe',
     'room.changed',
+    'rooms.changed',
     'room.playback',
     'room.playback.stop',
     'friends.changed',
