@@ -31,6 +31,13 @@ export const limits = {
   socketRejectedLog: { name: 'socket-rejected-log', limit: 20, windowSeconds: 60 },
   // play / pause / skip / seek
   playbackControl: { name: 'playback-control', limit: 120, windowSeconds: 60 },
+  // Threat model: room spam. Free accounts are also capped in rooms owned (users/plan.js)
+  roomCreate: { name: 'room-create', limit: 60, windowSeconds: 60 * 60 },
+  // Threat model: track spam in a queue. Each add is a DB write and an event to every subscriber.
+  // Room for a host filling the queue at the start of a party: one add per second on average
+  trackAdd: { name: 'track-add', limit: 60, windowSeconds: 60 },
+  // Vote and unvote share it: toggling a vote in a loop floods subscribers with room.changed
+  vote: { name: 'vote', limit: 60, windowSeconds: 60 },
   // Plan switches are simulated (no payment): enough to try both plans, not to hammer the route
   planChange: { name: 'plan-change', limit: 20, windowSeconds: 60 * 60 },
 };
