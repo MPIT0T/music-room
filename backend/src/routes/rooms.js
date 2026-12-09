@@ -34,6 +34,7 @@ import {
   roomLimitReached,
 } from '../users/plan.js';
 import { lockPlan } from '../users/repo.js';
+import { rateLimit } from '../security/rate-limit.js';
 
 const etag = (room) => `"${room.version}"`;
 
@@ -75,10 +76,14 @@ export default async function roomsRoutes(app) {
       '`errors`) or 403 room_limit_reached.',
     security: [{ bearerAuth: [] }],
     body: createRoomBody,
-    response: { 201: roomResponse, ...problems(400, 401, 403, 409) },
+    response: { 201: roomResponse, ...problems(400, 401, 403, 409, 429) },
+  };
+  const createRoute = {
+    schema: createSchema,
+    preHandler: rateLimit(app.limits.roomCreate, (request) => request.userId),
   };
 
-  app.post('/v1/rooms', { schema: createSchema }, async (request, reply) => {
+  app.post('/v1/rooms', createRoute, async (request, reply) => {
     const room = await withTransaction(app.db, async (conn) => {
       const plan = await lockPlan(conn, request.userId);
       if (plan == null) throw new HttpProblem(401, 'unauthorized');

@@ -19,5 +19,8 @@ export const limits = {
   socketSubscribe: { name: 'socket-subscribe', limit: 60, windowSeconds: 60 },
   socketRejectedLog: { name: 'socket-rejected-log', limit: 20, windowSeconds: 60 },
   playbackControl: { name: 'playback-control', limit: 120, windowSeconds: 60 },
+  roomCreate: { name: 'room-create', limit: 60, windowSeconds: 60 * 60 },
+  trackAdd: { name: 'track-add', limit: 60, windowSeconds: 60 },
+  vote: { name: 'vote', limit: 60, windowSeconds: 60 },
   planChange: { name: 'plan-change', limit: 20, windowSeconds: 60 * 60 },
 };

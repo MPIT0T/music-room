@@ -21,6 +21,7 @@ class RoomService {
         'Private rooms and voting restrictions need a premium account.',
     'room_limit_reached':
         'Free accounts host one room at a time. Delete it or go premium.',
+    'not_found': 'This room does not exist anymore.',
     'validation_failed': 'Error validation failed',
     'network_error': 'Error network',
     'unauthorized': 'Error unauthorized',
@@ -31,7 +32,8 @@ class RoomService {
     RoomVisibility visibility,
     AccessPolicy policy, {
     String? description,
-    List<DateTime>? window,
+    ({DateTime start, DateTime end})? window,
+    ({double lat, double lng, int radiusM})? place,
   }) => _call(() async {
     final res = await _api.postJson('/v1/rooms', {
       "name": name,
@@ -41,10 +43,19 @@ class RoomService {
       "window": window == null
           ? null
           : {
-              "start": window[0].toUtc().toIso8601String(),
-              "end": window[1].toUtc().toIso8601String(),
+              "start": window.start.toUtc().toIso8601String(),
+              "end": window.end.toUtc().toIso8601String(),
             },
+      "place": place == null
+          ? null
+          : {"lat": place.lat, "lng": place.lng, "radiusM": place.radiusM},
     }, auth: true);
+    return Room.fromJson(res.body);
+  });
+
+  /// One room (GET /v1/rooms/:id).
+  Future<Room> getRoom(String id) => _call(() async {
+    final res = await _api.get('/v1/rooms/$id');
     return Room.fromJson(res.body);
   });
 

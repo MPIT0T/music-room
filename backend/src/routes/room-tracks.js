@@ -44,6 +44,9 @@ import { rateLimit } from '../security/rate-limit.js';
 export default async function roomTracksRoutes(app) {
   app.addHook('onRequest', requireAuth);
 
+  // Per user, counted before the room is even read: a refused spammer costs one Redis call
+  const voteLimit = rateLimit(app.limits.vote, (request) => request.userId);
+
   function assertCanManage(room, role) {
     if (!canManage(room, role)) throw new HttpProblem(403, 'forbidden');
   }
@@ -97,10 +100,14 @@ export default async function roomTracksRoutes(app) {
     headers: locationHeaders,
     params: roomParams,
     body: addTrackBody,
-    response: { 200: queueItem, 201: queueItem, ...problems(400, 401, 403, 404) },
+    response: { 200: queueItem, 201: queueItem, ...problems(400, 401, 403, 404, 429) },
+  };
+  const addRoute = {
+    schema: addSchema,
+    preHandler: rateLimit(app.limits.trackAdd, (request) => request.userId),
   };
 
-  app.post('/v1/rooms/:id/tracks', { schema: addSchema }, async (request, reply) => {
+  app.post('/v1/rooms/:id/tracks', addRoute, async (request, reply) => {
     const { room, role } = await visibleRoomOr404(request);
     assertCanVote(room, role, request);
 
@@ -121,11 +128,12 @@ export default async function roomTracksRoutes(app) {
     params: itemParams,
     response: {
       204: z.null().describe('The caller votes for this item'),
-      ...problems(400, 401, 403, 404, 409),
+      ...problems(400, 401, 403, 404, 409, 429),
     },
   };
+  const voteRoute = { schema: voteSchema, preHandler: voteLimit };
 
-  app.put('/v1/rooms/:id/tracks/:itemId/vote', { schema: voteSchema }, async (request, reply) => {
+  app.put('/v1/rooms/:id/tracks/:itemId/vote', voteRoute, async (request, reply) => {
     const { room, role } = await visibleRoomOr404(request);
     assertCanVote(room, role, request);
     const item = await itemOr404(room, request);
@@ -146,13 +154,13 @@ export default async function roomTracksRoutes(app) {
     params: itemParams,
     response: {
       204: z.null().describe('The caller does not vote for this item'),
-      ...problems(400, 401, 403, 404),
+      ...problems(400, 401, 403, 404, 429),
     },
   };
 
   app.delete(
     '/v1/rooms/:id/tracks/:itemId/vote',
-    { schema: unvoteSchema },
+    { schema: unvoteSchema, preHandler: voteLimit },
     async (request, reply) => {
       const { room, role } = await visibleRoomOr404(request);
       assertCanVote(room, role, request);

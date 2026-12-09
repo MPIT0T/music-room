@@ -5,7 +5,7 @@ enum RoomVisibility { public, private }
 enum AccessPolicy {
   everyone('everyone'),
   invited('invited'),
-  timeWindow('time_window');
+  placeTime('place_time');
 
   const AccessPolicy(this.apiValue);
 

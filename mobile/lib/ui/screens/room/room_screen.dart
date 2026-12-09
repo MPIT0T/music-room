@@ -1,10 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:music_room/core/location_service.dart';
 import 'package:music_room/core/queue_service.dart';
 import 'package:music_room/core/realtime_service.dart';
+import 'package:music_room/core/room_player.dart';
+import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/queue_item.dart';
+import 'package:music_room/data/models/room.dart';
+import 'package:music_room/data/models/room_playback.dart';
+import 'package:music_room/ui/format.dart';
+import 'package:music_room/ui/theme/tokens.dart';
+import 'package:music_room/ui/screens/room/add_track_sheet.dart';
+import 'package:music_room/ui/widgets/widgets.dart';
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({super.key, required this.roomId});
@@ -21,31 +30,179 @@ class _RoomScreenState extends State<RoomScreen> {
 
   final _realtime = realtimeService;
   late final StreamSubscription<RealtimeEvent> _eventsSub;
+  late final RoomPlayer _player =
+      RoomPlayer(queue: queueService, store: sessionStore)
+        ..onTrackEnded = _onTrackEnded
+        ..onError = _showMessage;
   int _lastLoad = 0;
+  int _lastPlaybackLoad = 0;
 
+  Room? _room;
+  String? _ownerName;
   RoomQueue? _queue;
+  RoomPlayback? _playback;
   String? _error;
+  bool _isBusy = false; // a player command is in flight
 
   @override
   void initState() {
     super.initState();
     _realtime.subscribe(widget.roomId);
+    _loadAll();
+    _eventsSub = _realtime.events.listen((e) {
+      if (e.event == 'room.playback' && e.roomId == widget.roomId) {
+        _loadPlayback();
+      } else if (e.event == 'reconnected' ||
+          (e.event == 'room.changed' && e.roomId == widget.roomId)) {
+        _loadAll();
+      }
+    });
+  }
+
+  void _loadAll() {
+    _loadRoom();
     _load();
-    _eventsSub = _realtime.events
-        .where(
-          (e) =>
-              e.event == 'reconnected' ||
-              (e.event == 'room.changed' && e.roomId == widget.roomId),
-        )
-        .listen((_) => _load());
+    _loadPlayback();
   }
 
   @override
   void dispose() {
     // ponytail: no unsubscribe, MyRoomsScreen below shares this room and the set has no counter
     _eventsSub.cancel();
+    _player.dispose();
     super.dispose();
   }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Runs a user action and shows any failure in a SnackBar. True when it went through.
+  Future<bool> _run(Future<void> Function() action) async {
+    try {
+      await action();
+      return true;
+    } on QueueFailure catch (e) {
+      _showMessage(e.message);
+    } on LocationFailure catch (e) {
+      _showMessage(e.message);
+    }
+    return false;
+  }
+
+  // "lat,lng" of the phone, only in a place_time room: the others do not need it
+  Future<String?> _location() async =>
+      _room?.accessPolicy == AccessPolicy.placeTime.apiValue
+      ? await locationService.header()
+      : null;
+
+  Future<void> _loadRoom() async {
+    try {
+      final room = await roomService.getRoom(widget.roomId);
+      if (mounted) setState(() => _room = room);
+      if (_ownerName == null) _loadOwnerName(room.ownerId);
+    } on RoomFailure catch (e) {
+      if (mounted && _room == null) setState(() => _error = e.message);
+    }
+  }
+
+  // Only used to say who controls the playback: without it the line says "the owner"
+  Future<void> _loadOwnerName(String ownerId) async {
+    try {
+      final owner = await profileService.user(ownerId);
+      if (mounted) setState(() => _ownerName = owner.displayName);
+    } on Exception {
+      // ponytail: cosmetic, no retry
+    }
+  }
+
+  // Ids of the playing and queued tracks, for the "In the room" mark of the search
+  Set<String> _inRoom() => {
+    ?_queue?.playing?.track.id,
+    for (final item in _queue?.queue ?? const <QueueItem>[]) item.track.id,
+  };
+
+  Future<void> _loadPlayback() async {
+    final load = ++_lastPlaybackLoad;
+    try {
+      final playback = await queueService.playback(widget.roomId);
+      if (!mounted || load != _lastPlaybackLoad) return;
+      setState(() => _playback = playback);
+      await _player.sync(playback);
+      if (mounted) setState(() {}); // playsHere may have changed
+    } on QueueFailure catch (e) {
+      _showMessage(e.message);
+    }
+  }
+
+  // The track ended on this device: the next one starts for everybody
+  void _onTrackEnded(String roomTrackId) => _run(() async {
+    await queueService.skip(widget.roomId, expectedItemId: roomTrackId);
+    await _load();
+  });
+
+  Future<void> _command(Future<void> Function() action) async {
+    setState(() => _isBusy = true);
+    await _run(action);
+    if (mounted) setState(() => _isBusy = false);
+  }
+
+  Future<void> _togglePlay(PlaybackSnapshot snap) => _command(() async {
+    await queueService.setPlayback(
+      widget.roomId,
+      playing: !snap.playing,
+      position: _currentPosition(),
+    );
+    await _loadPlayback();
+  });
+
+  Future<void> _seek(PlaybackSnapshot snap, Duration position) =>
+      _command(() async {
+        await queueService.setPlayback(
+          widget.roomId,
+          playing: snap.playing,
+          position: position,
+        );
+        await _loadPlayback();
+      });
+
+  // Where the track is: the real audio on the playing device, the server's count elsewhere
+  Duration _currentPosition() {
+    final snap = _playback?.snapshot;
+    if (snap == null) return Duration.zero;
+    return _player.localPosition ?? snap.positionAt(DateTime.now());
+  }
+
+  // One stream for the screen's life, so the bar does not restart at each rebuild.
+  // It ticks only while the bar is on screen: the generator stops when nobody listens.
+  late final Stream<Duration> _positions = _tickPositions().asBroadcastStream();
+
+  Stream<Duration> _tickPositions() async* {
+    while (true) {
+      yield _currentPosition();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
+  Future<void> _skip() => _command(() async {
+    await queueService.skip(
+      widget.roomId,
+      expectedItemId: _playback?.snapshot?.roomTrackId,
+    );
+    await _load();
+    await _loadPlayback();
+  });
+
+  Future<bool> _addTrack(QueueTrack track) => _run(() async {
+    await queueService.addTrack(
+      widget.roomId,
+      track.id,
+      location: await _location(),
+    );
+    await _load();
+  });
 
   Future<void> _load() async {
     final load = ++_lastLoad;
@@ -61,19 +218,120 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Future<void> _toggleVote(QueueItem item) async {
-    try {
-      if (item.myVote) {
-        await queueService.unvote(widget.roomId, item.id);
-      } else {
-        await queueService.vote(widget.roomId, item.id);
-      }
-      await _load();
-    } on QueueFailure catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+  Future<void> _toggleVote(QueueItem item) => _run(() async {
+    final location = await _location();
+    if (item.myVote) {
+      await queueService.unvote(widget.roomId, item.id, location: location);
+    } else {
+      await queueService.vote(widget.roomId, item.id, location: location);
     }
+    await _load();
+  });
+
+  // Who can vote, told before the user tries
+  String? _rule() {
+    final room = _room;
+    if (room == null) return null;
+    if (room.accessPolicy == AccessPolicy.invited.apiValue) {
+      return 'Only invited members can vote.';
+    }
+    if (room.accessPolicy == AccessPolicy.placeTime.apiValue &&
+        room.windowStart != null &&
+        room.windowEnd != null) {
+      final l = MaterialLocalizations.of(context);
+      String format(DateTime d) {
+        final local = d.toLocal();
+        return '${l.formatMediumDate(local)} '
+            '${l.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+      }
+
+      return 'Votes count within ${room.placeRadius} m of the place, '
+          'from ${format(room.windowStart!)} to ${format(room.windowEnd!)}.';
+    }
+    return null;
+  }
+
+  // "Artist · 3:12"
+  String _artistLine(QueueTrack track) => track.durationMs == null
+      ? track.artist
+      : '${track.artist} · '
+            '${formatDuration(Duration(milliseconds: track.durationMs!))}';
+
+  Widget _nowPlaying() {
+    final tt = Theme.of(context).textTheme;
+    final queue = _queue!;
+    final playback = _playback;
+    final snap = playback?.snapshot;
+    final canControl = playback?.canControl ?? false;
+    final item = queue.playing;
+
+    final String status;
+    if (snap == null) {
+      status = 'Nothing is playing';
+    } else if (_player.playsHere) {
+      status = snap.playing ? 'Playing on this device' : 'Paused';
+    } else {
+      status = snap.playing ? 'Playing on another device' : 'Paused';
+    }
+
+    final durationMs = item?.track.durationMs;
+    final controller = canControl
+        ? 'You control the playback.'
+        : 'Only ${_ownerName ?? 'the room owner'} and the friends they chose '
+              'control the playback.';
+
+    final tile = ListTile(
+      leading: item == null
+          ? const Icon(Icons.graphic_eq)
+          : SizedBox(
+              width: 48,
+              child: AppTrackCover(imageUrl: item.track.coverUrl, iconSize: 24),
+            ),
+      title: Text(item?.track.title ?? status, style: tt.titleMedium),
+      subtitle: Text(item == null ? '' : '${item.track.artist} · $status'),
+      trailing: !canControl
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (snap != null)
+                  IconButton(
+                    tooltip: snap.playing ? 'Pause' : 'Play',
+                    icon: Icon(snap.playing ? Icons.pause : Icons.play_arrow),
+                    onPressed: _isBusy ? null : () => _togglePlay(snap),
+                  ),
+                IconButton(
+                  tooltip: snap == null ? 'Start' : 'Next track',
+                  icon: const Icon(Icons.skip_next),
+                  onPressed: _isBusy || (snap == null && queue.queue.isEmpty)
+                      ? null
+                      : _skip,
+                ),
+              ],
+            ),
+    );
+
+    return Column(
+      children: [
+        tile,
+        if (snap != null && durationMs != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.screen),
+            child: AppPlayerProgress(
+              position: _positions,
+              duration: Duration(milliseconds: durationMs),
+              // Whoever controls the playback can move the bar
+              onSeek: canControl ? (position) => _seek(snap, position) : null,
+            ),
+          ),
+        if (playback != null)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.admin_panel_settings_outlined),
+            title: Text(controller),
+          ),
+      ],
+    );
   }
 
   // Circle with the vote count; filled when I voted. Tap = vote / unvote.
@@ -104,7 +362,15 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget build(BuildContext context) {
     final queue = _queue;
     return Scaffold(
-      appBar: AppBar(title: const Text('Room')),
+      appBar: AppBar(title: Text(_room?.name ?? 'Room')),
+      floatingActionButton: queue == null
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.add),
+              label: const Text('Add a track'),
+              onPressed: () =>
+                  showAddTrackSheet(context, onAdd: _addTrack, inRoom: _inRoom),
+            ),
       body: queue == null
           ? Center(
               child: _error == null
@@ -113,12 +379,14 @@ class _RoomScreenState extends State<RoomScreen> {
             )
           : Column(
               children: [
-                if (queue.playing != null)
+                if (_rule() != null)
                   ListTile(
-                    leading: const Icon(Icons.play_arrow),
-                    title: Text(queue.playing!.track.title),
-                    subtitle: Text(queue.playing!.track.artist),
+                    dense: true,
+                    leading: const Icon(Icons.info_outline),
+                    title: Text(_rule()!),
                   ),
+                _nowPlaying(),
+                const Divider(height: 1),
                 if (queue.queue.isEmpty)
                   const ListTile(title: Text('No track in the queue yet.')),
                 // Rows have a fixed height, so a row's top is index * _rowHeight:
@@ -127,7 +395,8 @@ class _RoomScreenState extends State<RoomScreen> {
                 Expanded(
                   child: SingleChildScrollView(
                     child: SizedBox(
-                      height: queue.queue.length * _rowHeight,
+                      // Room under the last row for the add button
+                      height: queue.queue.length * _rowHeight + 88,
                       child: Stack(
                         children: [
                           for (var i = 0; i < queue.queue.length; i++)
@@ -140,8 +409,17 @@ class _RoomScreenState extends State<RoomScreen> {
                               right: 0,
                               height: _rowHeight,
                               child: ListTile(
+                                leading: SizedBox(
+                                  width: 48,
+                                  child: AppTrackCover(
+                                    imageUrl: queue.queue[i].track.coverUrl,
+                                    iconSize: 24,
+                                  ),
+                                ),
                                 title: Text(queue.queue[i].track.title),
-                                subtitle: Text(queue.queue[i].track.artist),
+                                subtitle: Text(
+                                  _artistLine(queue.queue[i].track),
+                                ),
                                 trailing: _voteButton(queue.queue[i]),
                               ),
                             ),
