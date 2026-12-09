@@ -40,8 +40,14 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
   void initState() {
     super.initState();
     _load();
+    // rooms.changed: a room was created, deleted, or turned public or private
     _eventsSub = _realtime.events
-        .where((e) => e.event == 'room.changed' || e.event == 'reconnected')
+        .where(
+          (e) =>
+              e.event == 'room.changed' ||
+              e.event == 'rooms.changed' ||
+              e.event == 'reconnected',
+        )
         .listen((_) => _scheduleReload());
     _createdSub = _service.created.listen((_) => _scheduleReload());
   }

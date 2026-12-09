@@ -54,6 +54,7 @@ class RealtimeService {
 
     for (final event in [
       'room.changed',
+      'rooms.changed',
       'room.playback',
       'friends.changed',
       'delegations.changed',

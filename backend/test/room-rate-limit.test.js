@@ -15,6 +15,7 @@ const tracks = [];
 
 // Records nothing: the events are tested in room-tracks.test.js
 const fakeIo = {
+  emit: () => {},
   to: () => ({ emit: () => {} }),
   in: () => ({ socketsLeave: () => {}, fetchSockets: async () => [{ id: 'socket' }] }),
 };

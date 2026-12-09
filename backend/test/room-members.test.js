@@ -13,6 +13,8 @@ const users = {};
 // Records what the routes send through Socket.IO, without a socket server
 const sent = [];
 const fakeIo = {
+  // io.emit: every connected socket
+  emit: (event, data) => sent.push({ to: '*', event, data }),
   to: (channel) => ({ emit: (event, data) => sent.push({ to: channel, event, data }) }),
   in: (target) => ({ socketsLeave: (channel) => sent.push({ in: target, leave: channel }) }),
 };
@@ -48,6 +50,7 @@ const auth = (user) => ({ authorization: `Bearer ${user.token}` });
 async function createRoom(user, payload) {
   const res = await app.inject({ method: 'POST', url: '/v1/rooms', headers: auth(user), payload });
   assert.equal(res.statusCode, 201);
+  sent.length = 0; // its rooms.changed is tested in rooms.test.js
   return res.json();
 }
 
@@ -238,5 +241,6 @@ test('deleting a room removes its members', async () => {
       data: { roomId: room.id, version: room.version + 1, change: 'deleted' },
     },
     { in: `room:${room.id}`, leave: `room:${room.id}` },
+    { to: '*', event: 'rooms.changed', data: { roomId: room.id } },
   ]);
 });

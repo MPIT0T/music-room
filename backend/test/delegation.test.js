@@ -16,6 +16,8 @@ let track;
 const sent = [];
 const online = new Set();
 const fakeIo = {
+  // io.emit: every connected socket
+  emit: (event, data) => sent.push({ to: '*', event, data }),
   to: (channel) => ({ emit: (event, data) => sent.push({ to: channel, event, data }) }),
   in: (target) => ({
     socketsLeave: (channel) => sent.push({ in: target, leave: channel }),

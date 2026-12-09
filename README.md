@@ -38,10 +38,10 @@ Everything runs in Docker Compose (`infra/`) and is driven by the root `Makefile
   page. Each route has a zod schema that validates the request, serializes the answer and generates the OpenAPI
   document. Errors are `application/problem+json` (RFC 9457) with a stable `code` the app branches on.
 - **Socket.IO next to REST**: a write always goes through REST, and the socket only tells clients that something
-  changed. `room.changed`, `friends.changed` and `delegations.changed` carry ids, not data: the app fetches the new
-  state through REST. REST stays the only source of truth, and a missed event is repaired by the next fetch (the app
-  reloads its screens after a reconnection). One exception: `room.playback` carries the playback state itself, the
-  same body as `GET /v1/rooms/{id}/playback`.
+  changed. `room.changed`, `rooms.changed`, `friends.changed` and `delegations.changed` carry ids, not data: the app
+  fetches the new state through REST. REST stays the only source of truth, and a missed event is repaired by the next
+  fetch (the app reloads its screens after a reconnection). One exception: `room.playback` carries the playback state
+  itself, the same body as `GET /v1/rooms/{id}/playback`.
 - **Fastify on Node 22**: schema-first routes (`fastify-type-provider-zod`) give validation, serialization and the
   Swagger page from one definition. Its built-in logger (pino) lets us redact secrets and tag each line with the
   client (`backend/src/logger.js`). `make doctor` checks that the host has Node 22 or later, like the container.
@@ -178,7 +178,9 @@ The address is saved on the device; "Default" goes back to the built-in value
 
 ### Socket.IO events
 
-Connect with the access token: `io(url, { auth: { token } })`. An invalid token is refused with `unauthorized`.
+Connect with the access token: `io(url, { auth: { token } })`. An invalid token is refused with `unauthorized`. Open
+sockets per account, connection and subscription rates and message size are capped (`too_many_connections`,
+`rate_limited`, `RATE_LIMITED`): the values live in `backend/src/security/limits.js` and are shown on `/docs`.
 
 Client to server:
 
@@ -192,6 +194,7 @@ Server to client:
 | Event                 | Sent to                       | Payload                                 | Client side                                                                                                                                         |
 | --------------------- | ----------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `room.changed`        | room subscribers              | `{ roomId, version, change }`           | `queue`: fetch `GET /v1/rooms/{id}/tracks`; `members`: `GET /v1/rooms/{id}/members`; `settings`: `GET /v1/rooms/{id}`; `deleted`: the room is gone. |
+| `rooms.changed`       | everyone, or only the owner   | `{ roomId }`                            | A room was created, deleted, or turned public or private: fetch `GET /v1/rooms` again. Sent to the owner only if the room is and was private.       |
 | `room.playback`       | room subscribers              | `{ roomId, playback, activeDeviceId }`  | `playback` is the body of `GET /v1/rooms/{id}/playback` (`null` when nothing plays).                                                                |
 | `room.playback.stop`  | the device that stops playing | `{ roomId }`                            | The sound of the room moved to another device: stop playing.                                                                                        |
 | `friends.changed`     | both users                    | `{ userId, status }`                    | Fetch `GET /v1/friends` and `GET /v1/friends/requests` again.                                                                                       |

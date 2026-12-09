@@ -13,6 +13,8 @@ const users = {};
 // Records what the routes send through Socket.IO, without a socket server
 const sent = [];
 const fakeIo = {
+  // io.emit: every connected socket
+  emit: (event, data) => sent.push({ to: '*', event, data }),
   to: (channel) => ({ emit: (event, data) => sent.push({ to: channel, event, data }) }),
   in: (target) => ({
     socketsLeave: (channel) => sent.push({ in: target, leave: channel }),
@@ -87,6 +89,30 @@ test('POST /v1/rooms with only a name creates a public room owned by the caller'
 
   const [[row]] = await app.db.query('SELECT owner_id, name FROM rooms WHERE id = ?', [room.id]);
   assert.deepEqual(row, { owner_id: users.owner.id, name: 'Soirée du samedi' });
+});
+
+// Sockets join user:<id> at connection: io.emit ('*') reaches every user, user:<id> only that one
+test('POST /v1/rooms announces a public room to every client', async () => {
+  const room = (await createRoom(users.owner, { name: 'Announced' })).json();
+
+  assert.deepEqual(sent, [{ to: '*', event: 'rooms.changed', data: { roomId: room.id } }]);
+});
+
+test('POST /v1/rooms announces a private room to its owner only', async () => {
+  const room = (await createRoom(users.owner, { name: 'Unlisted', visibility: 'private' })).json();
+
+  assert.deepEqual(sent, [
+    { to: `user:${users.owner.id}`, event: 'rooms.changed', data: { roomId: room.id } },
+  ]);
+});
+
+test('POST /v1/rooms announces nothing when the room is refused', async () => {
+  assert.equal((await createRoom(users.owner, { name: '   ' })).statusCode, 400);
+  // Refused inside the transaction: rolled back, nothing to announce
+  const premium = await createRoom(users.free, { name: 'Private', visibility: 'private' });
+  assert.equal(premium.statusCode, 403);
+
+  assert.deepEqual(sent, []);
 });
 
 test('POST /v1/rooms stores every field, window dates and place included', async () => {
@@ -326,6 +352,7 @@ test('PATCH /v1/rooms/:id changes only the fields sent and bumps the version', a
 
 test('PATCH /v1/rooms/:id tells subscribers, only once the write succeeded', async () => {
   const created = (await createRoom(users.owner, { name: 'Watched' })).json();
+  sent.length = 0;
 
   assert.equal((await patchRoom(users.owner, created.id, { name: 'v1' }, '"0"')).statusCode, 200);
   assert.deepEqual(sent, [
@@ -352,6 +379,7 @@ test('PATCH to private: only the owner and members stay subscribed', async () =>
     created.id,
     users.guest.id,
   ]);
+  sent.length = 0;
 
   const res = await patchRoom(users.owner, created.id, { visibility: 'private' }, '"0"');
   assert.equal(res.statusCode, 200);
@@ -368,6 +396,8 @@ test('PATCH to private: only the owner and members stay subscribed', async () =>
       except: [`user:${users.owner.id}`, `user:${users.guest.id}`],
       leave: channel,
     },
+    // Every client drops it from its lists
+    { to: '*', event: 'rooms.changed', data: { roomId: created.id } },
   ]);
 
   // Already private: nobody left to remove
@@ -377,6 +407,21 @@ test('PATCH to private: only the owner and members stay subscribed', async () =>
     200,
   );
   assert.ok(sent.every((entry) => entry.leave == null));
+});
+
+test('PATCH /v1/rooms/:id announces a change of visibility to every client, not other edits', async () => {
+  const created = (await createRoom(users.owner, { name: 'Flip', visibility: 'private' })).json();
+  sent.length = 0;
+  const announced = () => sent.filter((entry) => entry.event === 'rooms.changed');
+
+  assert.equal((await patchRoom(users.owner, created.id, { name: 'Flop' }, '"0"')).statusCode, 200);
+  assert.deepEqual(announced(), []);
+
+  const res = await patchRoom(users.owner, created.id, { visibility: 'public' }, '"1"');
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(announced(), [
+    { to: '*', event: 'rooms.changed', data: { roomId: created.id } },
+  ]);
 });
 
 test('PATCH /v1/rooms/:id can clear the description and switch to place_time', async () => {
@@ -597,6 +642,24 @@ test('DELETE /v1/rooms/:id needs an access token, and a second DELETE gets 404',
 
   assert.equal((await deleteRoomReq(users.owner, created.id)).statusCode, 204);
   assertProblem(await deleteRoomReq(users.owner, created.id), 404, 'not_found');
+});
+
+test('DELETE /v1/rooms/:id announces a public room to every client, a private one to its owner', async () => {
+  const open = (await createRoom(users.owner, { name: 'Closing' })).json();
+  const secret = (
+    await createRoom(users.owner, { name: 'Closing too', visibility: 'private' })
+  ).json();
+  sent.length = 0;
+  const announced = () => sent.filter((entry) => entry.event === 'rooms.changed');
+
+  assert.equal((await deleteRoomReq(users.owner, open.id)).statusCode, 204);
+  assert.deepEqual(announced(), [{ to: '*', event: 'rooms.changed', data: { roomId: open.id } }]);
+
+  sent.length = 0;
+  assert.equal((await deleteRoomReq(users.owner, secret.id)).statusCode, 204);
+  assert.deepEqual(announced(), [
+    { to: `user:${users.owner.id}`, event: 'rooms.changed', data: { roomId: secret.id } },
+  ]);
 });
 
 test('deleteRoom never deletes a room for someone who is not its owner', async () => {
