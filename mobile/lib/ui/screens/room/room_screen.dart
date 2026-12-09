@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:music_room/core/location_service.dart';
 import 'package:music_room/core/queue_service.dart';
 import 'package:music_room/core/realtime_service.dart';
@@ -13,6 +14,7 @@ import 'package:music_room/data/models/room_playback.dart';
 import 'package:music_room/ui/format.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/screens/room/add_track_sheet.dart';
+import 'package:music_room/ui/screens/room/share_control_sheet.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
 class RoomScreen extends StatefulWidget {
@@ -39,6 +41,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Room? _room;
   String? _ownerName;
+  String? _myId; // only the owner can share the control: read once
   RoomQueue? _queue;
   RoomPlayback? _playback;
   String? _error;
@@ -49,8 +52,12 @@ class _RoomScreenState extends State<RoomScreen> {
     super.initState();
     _realtime.subscribe(widget.roomId);
     _loadAll();
+    _loadMyId();
     _eventsSub = _realtime.events.listen((e) {
-      if (e.event == 'room.playback' && e.roomId == widget.roomId) {
+      // A delegation granted or removed changes canControl (the player buttons) at once;
+      // the event names a device, not a room, so every open room reloads its playback
+      if ((e.event == 'room.playback' && e.roomId == widget.roomId) ||
+          e.event == 'delegations.changed') {
         _loadPlayback();
       } else if (e.event == 'reconnected' ||
           (e.event == 'room.changed' && e.roomId == widget.roomId)) {
@@ -106,6 +113,29 @@ class _RoomScreenState extends State<RoomScreen> {
     } on RoomFailure catch (e) {
       if (mounted && _room == null) setState(() => _error = e.message);
     }
+  }
+
+  Future<void> _loadMyId() async {
+    try {
+      final me = await profileService.me();
+      if (mounted) setState(() => _myId = me.id);
+    } on Exception {
+      // ponytail: without it the share button stays hidden, no retry
+    }
+  }
+
+  // The control belongs to the device that plays the room; before the first play, it will
+  // be this one (the first owner device to press play becomes the player)
+  Future<void> _shareControl() async {
+    final deviceId = _playback?.activeDeviceId ?? await sessionStore.deviceId();
+    if (deviceId == null || !mounted) return;
+    await showShareControlSheet(
+      context,
+      deviceId: deviceId,
+      // go, not push: the room sits above the tab bar, and pushing a route of the tab bar
+      // from there fails (duplicate navigator key), see ProfileScreen which also uses go
+      onAddFriend: () => context.go('/profile/friends'),
+    );
   }
 
   // Only used to say who controls the playback: without it the line says "the owner"
@@ -362,7 +392,17 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget build(BuildContext context) {
     final queue = _queue;
     return Scaffold(
-      appBar: AppBar(title: Text(_room?.name ?? 'Room')),
+      appBar: AppBar(
+        title: Text(_room?.name ?? 'Room'),
+        actions: [
+          if (_myId != null && _myId == _room?.ownerId)
+            IconButton(
+              tooltip: 'Share control',
+              icon: const Icon(Icons.settings_remote_outlined),
+              onPressed: _shareControl,
+            ),
+        ],
+      ),
       floatingActionButton: queue == null
           ? null
           : FloatingActionButton.extended(

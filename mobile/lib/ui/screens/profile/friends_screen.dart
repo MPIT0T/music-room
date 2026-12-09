@@ -32,6 +32,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   List<SearchResult> _results = [];
   Timer? _debounce;
   int _searchId = 0;
+  bool _loadingResults = false;
 
   @override
   void initState() {
@@ -53,22 +54,40 @@ class _FriendsScreenState extends State<FriendsScreen> {
   // The search route allows 30 calls a minute: wait for a pause in typing
   void _onSearchChanged(String text) {
     _debounce?.cancel();
+    if (text.trim().isEmpty) return _clearSearch();
+    // The results panel opens at once; the call itself waits for the pause
+    setState(() => _loadingResults = true);
     _debounce = Timer(const Duration(milliseconds: 400), _search);
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchId++; // an answer still on its way is for a text that is gone
+    _searchField.clear();
+    setState(() {
+      _results = [];
+      _loadingResults = false;
+    });
   }
 
   Future<void> _search() async {
     final query = _searchField.text.trim();
     // Each search gets a number: an answer that arrives after a newer search is dropped
     final id = ++_searchId;
-    if (query.isEmpty) {
-      setState(() => _results = []);
-      return;
-    }
+    if (query.isEmpty) return _clearSearch();
+    setState(() => _loadingResults = true);
     try {
       final results = await _service.search(query);
-      if (mounted && id == _searchId) setState(() => _results = results);
+      if (mounted && id == _searchId) {
+        setState(() {
+          _results = results;
+          _loadingResults = false;
+        });
+      }
     } on FriendsFailure catch (e) {
-      if (mounted) _showError(e);
+      if (!mounted) return;
+      if (id == _searchId) setState(() => _loadingResults = false);
+      _showError(e);
     }
   }
 
@@ -142,6 +161,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final searching = _searchField.text.trim().isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: Text('Friends', style: tt.titleLarge)),
       body: _loading
@@ -154,95 +174,122 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   TextField(
                     controller: _searchField,
                     onChanged: _onSearchChanged,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: 'Search people by name',
-                      prefixIcon: Icon(Icons.search),
-                    ),
-                  ),
-                  for (final r in _results)
-                    ListTile(
-                      leading: _avatar(r.user),
-                      title: Text(r.user.displayName),
-                      onTap: () => _openProfile(r.user),
-                      trailing: _searchAction(r),
-                    ),
-                  const SizedBox(height: Space.section),
-                  if (_error != null) ...[
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                    const SizedBox(height: Space.section),
-                  ],
-                  if (_incoming.isNotEmpty) ...[
-                    Text('Requests received', style: tt.titleMedium),
-                    for (final r in _incoming)
-                      ListTile(
-                        leading: _avatar(r.user),
-                        title: Text(r.user.displayName),
-                        onTap: () => _openProfile(r.user),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Decline',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: searching
+                          ? IconButton(
+                              tooltip: 'Clear',
                               icon: const Icon(Icons.close),
-                              onPressed: () =>
-                                  _act(() => _service.remove(r.user.userId)),
-                            ),
-                            IconButton(
-                              tooltip: 'Accept',
-                              icon: const Icon(Icons.check),
-                              onPressed: () =>
-                                  _act(() => _service.add(r.user.userId)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    const SizedBox(height: Space.section),
-                  ],
-                  if (_outgoing.isNotEmpty) ...[
-                    Text('Requests sent', style: tt.titleMedium),
-                    for (final r in _outgoing)
-                      ListTile(
-                        leading: _avatar(r.user),
-                        title: Text(r.user.displayName),
-                        onTap: () => _openProfile(r.user),
-                        trailing: TextButton(
-                          onPressed: () =>
-                              _act(() => _service.remove(r.user.userId)),
-                          child: const Text('Cancel'),
-                        ),
-                      ),
-                    const SizedBox(height: Space.section),
-                  ],
-                  Text(
-                    'Your friends - ${_friends.length}',
-                    style: tt.titleMedium,
+                              onPressed: _clearSearch,
+                            )
+                          : null,
+                    ),
                   ),
-                  if (_friends.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: Space.lg),
-                      child: Text('No friends yet.'),
-                    ),
-                  for (final f in _friends)
-                    ListTile(
-                      leading: _avatar(f),
-                      title: Text(f.displayName),
-                      onTap: () => _openProfile(f),
-                      trailing: IconButton(
-                        tooltip: 'Remove',
-                        icon: const Icon(Icons.person_remove_outlined),
-                        onPressed: () => _confirmRemove(f),
+                  // While searching, the panel replaces the lists: a person who is already
+                  // a friend or has a pending request then appears once, with its status
+                  if (searching)
+                    _resultsPanel()
+                  else ...[
+                    const SizedBox(height: Space.section),
+                    if (_error != null) ...[
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
+                      const SizedBox(height: Space.section),
+                    ],
+                    if (_incoming.isNotEmpty) ...[
+                      Text('Requests received', style: tt.titleMedium),
+                      for (final r in _incoming)
+                        ListTile(
+                          leading: _avatar(r.user),
+                          title: Text(r.user.displayName),
+                          onTap: () => _openProfile(r.user),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Decline',
+                                icon: const Icon(Icons.close),
+                                onPressed: () =>
+                                    _act(() => _service.remove(r.user.userId)),
+                              ),
+                              IconButton(
+                                tooltip: 'Accept',
+                                icon: const Icon(Icons.check),
+                                onPressed: () =>
+                                    _act(() => _service.add(r.user.userId)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: Space.section),
+                    ],
+                    if (_outgoing.isNotEmpty) ...[
+                      Text('Requests sent', style: tt.titleMedium),
+                      for (final r in _outgoing)
+                        ListTile(
+                          leading: _avatar(r.user),
+                          title: Text(r.user.displayName),
+                          onTap: () => _openProfile(r.user),
+                          trailing: TextButton(
+                            onPressed: () =>
+                                _act(() => _service.remove(r.user.userId)),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                      const SizedBox(height: Space.section),
+                    ],
+                    Text(
+                      'Your friends - ${_friends.length}',
+                      style: tt.titleMedium,
                     ),
+                    if (_friends.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: Space.lg),
+                        child: Text('No friends yet.'),
+                      ),
+                    for (final f in _friends)
+                      ListTile(
+                        leading: _avatar(f),
+                        title: Text(f.displayName),
+                        onTap: () => _openProfile(f),
+                        trailing: IconButton(
+                          tooltip: 'Remove',
+                          icon: const Icon(Icons.person_remove_outlined),
+                          onPressed: () => _confirmRemove(f),
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
     );
   }
+
+  // A card under the field, so the results read as a dropdown of the search
+  Widget _resultsPanel() => Card(
+    margin: const EdgeInsets.only(top: Space.xs),
+    elevation: 4,
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        if (_loadingResults) const LinearProgressIndicator(),
+        if (!_loadingResults && _results.isEmpty)
+          const ListTile(title: Text('No one found')),
+        for (final r in _results)
+          ListTile(
+            leading: _avatar(r.user),
+            title: Text(r.user.displayName),
+            onTap: () => _openProfile(r.user),
+            trailing: _searchAction(r),
+          ),
+      ],
+    ),
+  );
 
   Widget _searchAction(SearchResult r) {
     final id = r.user.userId;

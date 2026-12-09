@@ -25,16 +25,17 @@ class FakeFriendsService implements FriendsService {
       (incoming: List.of(incoming), outgoing: List.of(outgoing));
 
   final searches = <String>[];
+  List<SearchResult> searchResults = [
+    const SearchResult(
+      user: UserSummary(userId: 'n1', displayName: 'Nina'),
+      friendship: Friendship.none,
+    ),
+  ];
 
   @override
   Future<List<SearchResult>> search(String query) async {
     searches.add(query);
-    return [
-      const SearchResult(
-        user: UserSummary(userId: 'n1', displayName: 'Nina'),
-        friendship: Friendship.none,
-      ),
-    ];
+    return List.of(searchResults);
   }
 
   @override
@@ -125,5 +126,95 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Add'));
     await tester.pumpAndSettle();
     expect(service.actions, ['add n1']);
+  });
+
+  Future<void> searchFor(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('searching replaces the lists with the results', (tester) async {
+    await open(tester);
+
+    await searchFor(tester, 'Ni');
+
+    expect(find.text('Nina'), findsOneWidget);
+    expect(find.text('Your friends - 1'), findsNothing);
+    expect(find.text('Requests received'), findsNothing);
+    expect(find.text('Max'), findsNothing);
+  });
+
+  testWidgets('the panel opens while the search waits for the pause', (
+    tester,
+  ) async {
+    await open(tester);
+
+    await tester.enterText(find.byType(TextField), 'Ni');
+    await tester.pump();
+
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('Your friends - 1'), findsNothing);
+    expect(service.searches, isEmpty); // no call yet
+    await tester.pump(const Duration(milliseconds: 400)); // lets the timer fire
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('clearing the search brings the lists back', (tester) async {
+    await open(tester);
+    await searchFor(tester, 'Ni');
+
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nina'), findsNothing);
+    expect(find.text('Your friends - 1'), findsOneWidget);
+    expect(find.text('Requests received'), findsOneWidget);
+    expect(find.byTooltip('Clear'), findsNothing);
+  });
+
+  testWidgets('erasing the text by hand brings the lists back too', (
+    tester,
+  ) async {
+    await open(tester);
+    await searchFor(tester, 'Ni');
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your friends - 1'), findsOneWidget);
+  });
+
+  testWidgets('a friend found by the search shows once, as a friend', (
+    tester,
+  ) async {
+    service.searchResults = const [
+      SearchResult(
+        user: UserSummary(userId: 'f1', displayName: 'Max'),
+        friendship: Friendship.accepted,
+      ),
+      SearchResult(
+        user: UserSummary(userId: 'o1', displayName: 'Maya'),
+        friendship: Friendship.outgoing,
+      ),
+    ];
+    await open(tester);
+
+    await searchFor(tester, 'Ma');
+
+    expect(find.text('Max'), findsOneWidget); // not also in "Your friends"
+    expect(find.text('Friend'), findsOneWidget);
+    expect(find.text('Maya'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
+  });
+
+  testWidgets('a search without answer says so', (tester) async {
+    service.searchResults = const [];
+    await open(tester);
+
+    await searchFor(tester, 'Zz');
+
+    expect(find.text('No one found'), findsOneWidget);
   });
 }
