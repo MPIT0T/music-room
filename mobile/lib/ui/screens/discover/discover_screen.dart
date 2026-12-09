@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:music_room/core/realtime_service.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/room.dart';
@@ -21,6 +24,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   late final RoomService _service = widget.service ?? roomService;
   late final ProfileService _profile = widget.profile ?? profileService;
 
+  late final StreamSubscription<RealtimeEvent> _eventsSub;
+  Timer? _reloadTimer;
+  int _lastLoad = 0;
+
   List<Room>? _rooms; // null until the first answer
   String? _error;
 
@@ -28,13 +35,32 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void initState() {
     super.initState();
     _load();
+    // A public room created, deleted, or turned public or private by anyone
+    _eventsSub = realtimeService.events
+        .where((e) => e.event == 'rooms.changed' || e.event == 'reconnected')
+        .listen((_) => _scheduleReload());
+  }
+
+  @override
+  void dispose() {
+    _eventsSub.cancel();
+    _reloadTimer?.cancel();
+    super.dispose();
+  }
+
+  // A burst of events ends in a single GET
+  void _scheduleReload() {
+    _reloadTimer?.cancel();
+    _reloadTimer = Timer(const Duration(milliseconds: 300), _load);
   }
 
   Future<void> _load() async {
+    final load = ++_lastLoad;
     try {
       final rooms = await _service.listRoom();
       final me = await _profile.me();
-      if (!mounted) return;
+      // A newer request was sent meanwhile: its answer is the one to keep
+      if (!mounted || load != _lastLoad) return;
       // The API also returns the caller's private rooms, and my own rooms have their own
       // tab: Discover shows the public rooms of the others only
       setState(() {
@@ -44,9 +70,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _error = null;
       });
     } on RoomFailure catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && load == _lastLoad) setState(() => _error = e.message);
     } on ProfileFailure catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && load == _lastLoad) setState(() => _error = e.message);
     }
   }
 
