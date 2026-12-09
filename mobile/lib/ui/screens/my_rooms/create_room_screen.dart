@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 import 'package:music_room/ui/theme/tokens.dart';
@@ -22,12 +23,109 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   AccessPolicy _policy = .everyone;
   bool _isLoading = false;
 
+  // place_time only
+  final TextEditingController _radius = TextEditingController(text: '100');
+  DateTime? _start;
+  DateTime? _end;
+  Position? _position;
+  bool _isLocating = false;
+  String? _locationError;
+
+  @override
+  void initState() {
+    super.initState();
+    // The button depends on the radius: rebuild at each keystroke
+    _radius.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _descritpion.dispose();
+    _radius.dispose();
+    super.dispose();
+  }
+
+  Future<DateTime?> _pickDateTime(DateTime? current) async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: current ?? now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return null;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current ?? now),
+    );
+    if (time == null) return null;
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
+  String _format(DateTime d) {
+    final l = MaterialLocalizations.of(context);
+    return '${l.formatMediumDate(d)} ${l.formatTimeOfDay(TimeOfDay.fromDateTime(d))}';
+  }
+
+  Future<void> _locate() async {
+    setState(() {
+      _isLocating = true;
+      _locationError = null;
+    });
+    String? error;
+    Position? position;
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        error = 'Turn on location services on your device';
+      } else if (permission == LocationPermission.denied) {
+        error = 'Location permission denied';
+      } else if (permission == LocationPermission.deniedForever) {
+        error = 'Location permission blocked: allow it in the app settings';
+      } else {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 15),
+          ),
+        );
+      }
+    } catch (_) {
+      error = 'Could not get your position, try again';
+    }
+    if (!mounted) return;
+    setState(() {
+      _isLocating = false;
+      _position = position;
+      _locationError = error;
+    });
+  }
+
+  // Why the button is disabled, or null when the form can be sent
+  String? _blockReason() {
+    if (_policy != AccessPolicy.placeTime) return null;
+    if (_isLocating) return 'Getting your position...';
+    if (_position == null) return _locationError ?? 'Your position is needed';
+    if (_start == null || _end == null) return 'Pick a start and an end';
+    if (!_end!.isAfter(_start!)) return 'The end must be after the start';
+    final radius = int.tryParse(_radius.text);
+    if (radius == null || radius < 10 || radius > 50000) {
+      return 'Radius: 10 to 50000 meters';
+    }
+    return null;
+  }
+
   void _showError(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _submit() async {
+    final isPlaceTime = _policy == AccessPolicy.placeTime;
     try {
       setState(() => _isLoading = true);
       final Room res = await _service.createRoom(
@@ -35,6 +133,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         _visibility,
         _policy,
         description: _descritpion.text.trim(),
+        window: isPlaceTime ? (start: _start!, end: _end!) : null,
+        place: isPlaceTime
+            ? (
+                lat: _position!.latitude,
+                lng: _position!.longitude,
+                radiusM: int.parse(_radius.text),
+              )
+            : null,
       );
       if (mounted) context.pushReplacement('/rooms/${res.id}');
     } on RoomFailure catch (e) {
@@ -85,7 +191,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             const SizedBox(height: Space.lg),
             RadioGroup(
               groupValue: _policy,
-              onChanged: (v) => setState(() => _policy = v!),
+              onChanged: (v) {
+                setState(() => _policy = v!);
+                if (v == AccessPolicy.placeTime &&
+                    _position == null &&
+                    !_isLocating) {
+                  _locate();
+                }
+              },
               child: const Column(
                 children: [
                   RadioListTile(
@@ -99,8 +212,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     subtitle: Text("Others can listen but not vote"),
                   ),
                   RadioListTile(
-                    enabled: false,
-                    value: AccessPolicy.timeWindow,
+                    value: AccessPolicy.placeTime,
                     title: Text("Place and Time"),
                     subtitle: Text(
                       "Votes count only nearby, during a time window",
@@ -109,11 +221,88 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 ],
               ),
             ),
+            if (_policy == AccessPolicy.placeTime) ...[
+              ListTile(
+                leading: const Icon(Icons.event_available),
+                title: const Text('Starts'),
+                subtitle: Text(
+                  _start == null ? 'Pick a date' : _format(_start!),
+                ),
+                onTap: () async {
+                  final d = await _pickDateTime(_start);
+                  if (d != null) setState(() => _start = d);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.event_busy),
+                title: const Text('Ends'),
+                subtitle: Text(_end == null ? 'Pick a date' : _format(_end!)),
+                onTap: () async {
+                  final d = await _pickDateTime(_end ?? _start);
+                  if (d != null) setState(() => _end = d);
+                },
+              ),
+              const SizedBox(height: Space.sm),
+              ListTile(
+                leading: _isLocating
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        _position == null
+                            ? Icons.location_off
+                            : Icons.my_location,
+                      ),
+                title: const Text('Your position'),
+                subtitle: Text(
+                  _isLocating
+                      ? 'Locating...'
+                      : _position != null
+                      ? 'Found (accuracy ${_position!.accuracy.round()} m)'
+                      : _locationError ?? 'Not found yet',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Locate again',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _isLocating ? null : _locate,
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+              AppInput(
+                label: 'Radius (meters)',
+                controller: _radius,
+                keyboardType: TextInputType.number,
+              ),
+            ],
             const Spacer(),
+            if (_blockReason() != null) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: Space.xs),
+                  Flexible(
+                    child: Text(
+                      _blockReason()!,
+                      style: tt.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Space.sm),
+            ],
             AppButton(
               label: 'Create room',
               isLoading: _isLoading,
-              onPressed: _submit,
+              onPressed: _blockReason() == null ? _submit : null,
             ),
             const SizedBox(height: Space.lg),
           ],

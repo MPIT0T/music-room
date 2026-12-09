@@ -31,7 +31,8 @@ class RoomService {
     RoomVisibility visibility,
     AccessPolicy policy, {
     String? description,
-    List<DateTime>? window,
+    ({DateTime start, DateTime end})? window,
+    ({double lat, double lng, int radiusM})? place,
   }) => _call(() async {
     final res = await _api.postJson('/v1/rooms', {
       "name": name,
@@ -41,9 +42,12 @@ class RoomService {
       "window": window == null
           ? null
           : {
-              "start": window[0].toUtc().toIso8601String(),
-              "end": window[1].toUtc().toIso8601String(),
+              "start": window.start.toUtc().toIso8601String(),
+              "end": window.end.toUtc().toIso8601String(),
             },
+      "place": place == null
+          ? null
+          : {"lat": place.lat, "lng": place.lng, "radiusM": place.radiusM},
     }, auth: true);
     return Room.fromJson(res.body);
   });
