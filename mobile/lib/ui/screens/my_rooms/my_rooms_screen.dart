@@ -7,17 +7,23 @@ import 'package:music_room/data/models/room.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/realtime_service.dart';
 import 'package:music_room/core/services.dart';
+import 'package:music_room/profile/profile_service.dart';
 import 'package:go_router/go_router.dart';
 
 class MyRoomsScreen extends StatefulWidget {
-  const MyRoomsScreen({super.key});
+  const MyRoomsScreen({super.key, this.service, this.profile});
+
+  final RoomService? service;
+  final ProfileService? profile;
 
   @override
   State<MyRoomsScreen> createState() => _MyRoomsScreenState();
 }
 
 class _MyRoomsScreenState extends State<MyRoomsScreen> {
-  final RoomService _service = roomService;
+  late final RoomService _service = widget.service ?? roomService;
+  late final ProfileService _profile = widget.profile ?? profileService;
+  String? _myId; // read once: a reload follows every room event
   RoomSelection _selection = .mine;
 
   final _realtime = realtimeService;
@@ -56,9 +62,14 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
   Future<void> _load() async {
     final load = ++_lastLoad;
     try {
-      final rooms = await _service.listRoom();
+      final visible = await _service.listRoom();
+      _myId ??= (await _profile.me()).id;
       // A newer request was sent meanwhile: its answer is the one to keep
       if (!mounted || load != _lastLoad) return;
+      // The API also returns the public rooms of the others: they are in Discover
+      final rooms = visible
+          .where((r) => r.ownerId == _myId || r.visibility != 'public')
+          .toList();
       final ids = rooms.map((room) => room.id).toSet();
       final removed = _rooms.map((room) => room.id).toSet().difference(ids);
       setState(() {
@@ -68,6 +79,8 @@ class _MyRoomsScreenState extends State<MyRoomsScreen> {
       removed.forEach(_realtime.unsubscribe);
       ids.forEach(_realtime.subscribe);
     } on RoomFailure catch (e) {
+      if (mounted && load == _lastLoad) setState(() => _error = e.message);
+    } on ProfileFailure catch (e) {
       if (mounted && load == _lastLoad) setState(() => _error = e.message);
     }
   }
