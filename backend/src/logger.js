@@ -1,3 +1,5 @@
+// Logging (pino): secrets are redacted, URLs never logged (only the route), and every line of a
+// request carries the client context (platform, model, app version) and a request id.
 import { randomUUID } from 'node:crypto';
 import { LogController } from 'fastify';
 
@@ -16,7 +18,7 @@ const SECRET_KEYS = [
   'id_token',
 ];
 
-// pino has no recursive wildcard: cover the key at the root and up to 3 levels deep
+// Secret keys are redacted at the root and up to 3 levels deep
 const redactPaths = [
   'body',
   '*.body',
@@ -31,14 +33,13 @@ export function clientHeader(value) {
   return clean === '' ? 'unknown' : clean.slice(0, MAX_HEADER_LENGTH);
 }
 
-// Contract v1.1: "MusicRoom/<version> (<platform>; <model>)". Anything else gives "unknown":
-// a browser (Flutter web cannot set User-Agent), curl, or a client lying about itself
+// User-Agent sent by our apps: "MusicRoom/<version> (<platform>; <model>)"
 const USER_AGENT = /^MusicRoom\/([^\s()]+) \((android|ios|web); ([^)]+)\)/;
 const MAX_USER_AGENT_LENGTH = 256;
 
+// Anything that does not match the format (browser, curl...) gives "unknown"
 export function parseUserAgent(value) {
   const first = Array.isArray(value) ? value[0] : value;
-  // Bounded before matching, so the regex never runs on an oversized header
   const header = typeof first === 'string' ? first.slice(0, MAX_USER_AGENT_LENGTH) : '';
   const [, appVersion, platform, model] = USER_AGENT.exec(header) ?? [];
   return {
@@ -55,7 +56,6 @@ export function loggerOptions({ level = process.env.LOG_LEVEL ?? 'info', stream 
     stream,
     redact: { paths: redactPaths, censor: '[REDACTED]' },
     serializers: {
-      // Never the raw URL: query strings can carry tokens (reset links, OAuth callbacks)
       req: (req) => ({ method: req.method, route: routeOf(req) }),
       res: (reply) => ({ statusCode: reply.statusCode }),
     },
@@ -66,11 +66,10 @@ function routeOf(request) {
   return request.routeOptions?.url ?? 'not_found';
 }
 
-// Replaces Fastify's built-in request lines; error logs (defaultErrorLog) keep the default
+// Replaces Fastify's request lines with one "request completed" line, without the raw URL
 class AppLogController extends LogController {
   incomingRequest() {}
 
-  // The default writes the raw URL into the message, where redact cannot reach it
   routeNotFound() {}
 
   requestCompleted(error, request, reply) {
@@ -90,20 +89,18 @@ class AppLogController extends LogController {
   }
 }
 
-// Fastify-level options related to logging
+// Fastify options: server-generated request ids, client context on every log line
 export const loggingOptions = {
-  // A client-supplied id could be forged to fake or pollute log correlation
   requestIdHeader: false,
   genReqId: () => randomUUID(),
   logController: new AppLogController(),
-  // Every log line written during a request carries the client context
   childLoggerFactory(logger, bindings, opts, rawReq) {
     return logger.child({ ...bindings, ...parseUserAgent(rawReq.headers['user-agent']) }, opts);
   },
 };
 
+// Returns the request id in x-request-id, so a bug report can point to the matching logs
 export function registerRequestLogging(app) {
-  // Lets the mobile app show the id in a bug report so we can find the matching logs
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);
   });

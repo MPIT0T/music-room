@@ -1,6 +1,9 @@
+// Friendships: one row per pair, stored ordered (user_a < user_b) so a pair has a single row.
+// status is 'pending' until the other user sends a request back, then 'accepted'.
+
 export async function areFriends(db, userId, otherId, { lock = false } = {}) {
   if (userId === otherId) {
-    return false; // Can't be friends with yourself
+    return false;
   }
   const sql = lock
     ? `SELECT 1 FROM friendships
@@ -16,6 +19,7 @@ export async function areFriends(db, userId, otherId, { lock = false } = {}) {
   return rows.length > 0;
 }
 
+// Sends a request, or accepts the one the other user already sent. Returns the new status.
 export async function requestOrAccept(conn, userId, otherId) {
   await conn.query(
     `
@@ -31,9 +35,10 @@ export async function requestOrAccept(conn, userId, otherId) {
       AND user_b = GREATEST(CAST(? AS UUID), CAST(? AS UUID))`,
     [userId, otherId, userId, otherId],
   );
-  return row.status; // row exists because first request either created or verified existence of a row
+  return row.status;
 }
 
+// Unfriend, refuse or cancel a request. Also removes the control delegations between the two.
 export async function removeFriendship(conn, userId, otherId) {
   const [result] = await conn.query(
     `
@@ -73,6 +78,7 @@ export async function listFriends(db, userId) {
   return rows.map(toUserSummary);
 }
 
+// Pending requests, split into incoming (sent to me) and outgoing (sent by me)
 export async function listRequests(db, userId) {
   const [rows] = await db.query(
     `
@@ -90,6 +96,7 @@ export async function listRequests(db, userId) {
   };
 }
 
+// Search by display name prefix, with the friendship status of each result
 export async function searchUsers(db, userId, text, limit) {
   const pattern = text.replace(/[\\%_]/g, '\\$&') + '%';
   const [rows] = await db.query(

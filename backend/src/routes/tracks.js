@@ -1,3 +1,4 @@
+// Catalog search and track details (through Jamendo, cached in the tracks table).
 import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';

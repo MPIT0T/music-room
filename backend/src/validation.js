@@ -1,12 +1,11 @@
+// Shared validation of user input (zod)
 import { z } from 'zod';
 
-// Invisible characters that change how text is shown without being seen:
-// C0/C1 controls (NUL, ANSI escapes, newlines) and bidirectional overrides,
-// which can display "evil" reversed or hide part of a name. Emoji joiners stay allowed.
+// Control characters and text-direction overrides (they can hide or reverse part of a name)
 const INVISIBLE = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 
-// Text typed by a user and shown to others (names, city, bio...). Single line by default;
-// multiline lets newlines through (a bio), never the other invisible characters.
+// Text typed by a user and shown to others: trimmed, NFC, no invisible characters.
+// multiline lets newlines through (bio).
 export function safeText({ min = 0, max, multiline = false }) {
   return z
     .string()
@@ -19,14 +18,13 @@ export function safeText({ min = 0, max, multiline = false }) {
     });
 }
 
-// Contract "Règles de mot de passe": length only, no composition rule (NIST SP 800-63B)
+// Length only, no composition rule (NIST SP 800-63B)
 export const passwordField = z.string().min(8).max(128);
 
-// Normalized before validation, so lookups and rate-limit keys never depend on case or spaces
+// Lowercased and trimmed, so lookups and rate-limit keys never depend on case or spaces
 export const emailField = z.string().trim().toLowerCase().max(255).pipe(z.email());
 
-// Text from a third party (Google profile name): cleaned instead of refused, the user cannot fix it.
-// Cut on code points, like VARCHAR(n) counts, so an emoji is never split in half.
+// Text from a third party (Google profile name): cleaned and cut instead of refused
 export function cleanText(value, max) {
   const clean = String(value ?? '')
     .normalize('NFC')

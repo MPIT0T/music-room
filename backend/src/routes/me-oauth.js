@@ -1,3 +1,4 @@
+// Link / unlink a Google account from the profile. Linking needs the current password.
 import { z } from 'zod';
 import { withTransaction } from '../db/tx.js';
 import { HttpProblem, problemSchema } from '../errors.js';
@@ -9,11 +10,10 @@ import { meSchema } from './me.js';
 
 const linkBody = z.object({
   idToken: z.string().min(1).max(4096),
-  // A stolen access token must not be enough to add the thief's Google account as a way in
   currentPassword: z.string().min(1).max(128),
 });
 
-// Returns an outcome instead of throwing, like the sign-in: the caller maps it to a status
+// Returns 'linked', 'in_use' (another user has it) or 'already_linked' (another Google account)
 async function linkGoogle(conn, userId, sub) {
   const [[owner]] = await conn.query(
     "SELECT user_id FROM oauth_accounts WHERE provider = 'google' AND provider_user_id = ?",
@@ -21,7 +21,6 @@ async function linkGoogle(conn, userId, sub) {
   );
   if (owner) return owner.user_id === userId ? 'linked' : 'in_use';
 
-  // FOR UPDATE: two link requests for this user are serialized
   const [[current]] = await conn.query(
     "SELECT provider_user_id FROM oauth_accounts WHERE user_id = ? AND provider = 'google' FOR UPDATE",
     [userId],
@@ -67,7 +66,6 @@ export default async function meOauthRoutes(app) {
       },
     },
     async (request) => {
-      // Before the password check: no point burning a try when linking cannot work
       if (!app.googleVerifier.configured) throw new HttpProblem(503, 'oauth_unavailable');
       await confirmCurrentPassword(app, request.userId, request.body.currentPassword);
       const claims = await verifyGoogleIdToken(app, request, request.body.idToken);
@@ -80,7 +78,6 @@ export default async function meOauthRoutes(app) {
           );
           break;
         } catch (err) {
-          // Two links raced on a unique key: the replay reads who won and answers accordingly
           if (attempt >= 2 || err.errno !== 1062) throw err;
         }
       }
@@ -107,7 +104,6 @@ export default async function meOauthRoutes(app) {
     },
     async (request) => {
       const outcome = await withTransaction(app.db, async (conn) => {
-        // Locked together: a password reset cannot land between the check and the delete
         const [[user]] = await conn.query(
           `SELECT u.password_hash IS NOT NULL AS has_password,
                   EXISTS(SELECT 1 FROM oauth_accounts o

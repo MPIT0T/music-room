@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { alreadyRegistered, passwordReset, verifyEmail } from './templates.js';
 
+// Sends the app emails over SMTP. Links carry a single-use token: never logged.
 export function createMailer(
   config,
   { transport = nodemailer.createTransport(config.smtp), log } = {},
@@ -9,7 +10,6 @@ export function createMailer(
 
   async function send(template, to, message) {
     const info = await transport.sendMail({ from: config.from, to, ...message });
-    // Never the recipient, the link or the body: the link carries a single-use token
     log?.info({ template, messageId: info.messageId }, 'email sent');
     return info;
   }

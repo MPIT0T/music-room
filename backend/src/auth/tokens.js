@@ -1,12 +1,12 @@
+// Access tokens: short-lived HS256 JWTs carrying the user (sub) and the device (did).
 import { SignJWT, jwtVerify } from 'jose';
 
 const ALGORITHM = 'HS256';
 const ISSUER = 'music-room';
 const AUDIENCE = 'music-room-api';
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
-// HS256 is only as strong as its secret: a short one can be brute-forced offline from any token
+// A short HS256 secret could be brute-forced offline from any token
 const MIN_SECRET_LENGTH = 32;
-// Bounds the work a client can make us do with an oversized token
 const MAX_TOKEN_LENGTH = 4096;
 
 export class InvalidTokenError extends Error {}
@@ -38,14 +38,12 @@ export function createTokenService(secret = process.env.JWT_SECRET) {
       let payload;
       try {
         ({ payload } = await jwtVerify(token, key, {
-          // Pinning the algorithm rejects "alg: none" and algorithm-confusion tokens
           algorithms: [ALGORITHM],
           issuer: ISSUER,
           audience: AUDIENCE,
           requiredClaims: ['sub', 'did', 'iat', 'exp'],
         }));
       } catch (err) {
-        // jose codes (ERR_JWT_EXPIRED...) are kept for the logs, never sent to the client
         throw new InvalidTokenError(err.code ?? 'invalid token', { cause: err });
       }
       if (typeof payload.did !== 'string') throw new InvalidTokenError('invalid did claim');

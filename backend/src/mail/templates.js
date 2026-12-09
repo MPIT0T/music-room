@@ -1,4 +1,5 @@
-// displayName is user input: it must not be able to inject markup into the email
+// Email contents (text + HTML). User input is escaped so it cannot inject markup.
+
 export function escapeHtml(value) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return String(value).replace(/[&<>"']/g, (c) => entities[c]);
@@ -30,7 +31,7 @@ export function verifyEmail({ displayName, link }) {
   });
 }
 
-// Sent instead of a second account: the sign-up answer stays the same for everyone
+// Sent on sign-up with an existing email, so the API answer does not reveal which emails exist
 export function alreadyRegistered() {
   return render({
     subject: 'Tentative d’inscription avec ton adresse',

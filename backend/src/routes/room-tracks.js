@@ -1,3 +1,5 @@
+// Inside a room: the vote queue (propose, vote, unvote) and playback (play/pause/seek, skip,
+// transfer to another device). Every change is pushed to subscribers through Socket.IO.
 import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';
@@ -55,15 +57,13 @@ export default async function roomTracksRoutes(app) {
     return visible;
   }
 
-  // 403 with the reason as code: not_invited, outside_time_window, location_required,
-  // outside_place, misconfigured. The X-Location header is parsed by locationHeaders.
+  // 403 with the reason from canVote as code (not_invited, outside_place...)
   function assertCanVote(room, role, request) {
     const location = request.headers['x-location'] ?? null;
     const verdict = canVote(room, role, { now: new Date(), location });
     if (!verdict.allowed) throw new HttpProblem(403, verdict.reason);
   }
 
-  // The item must belong to this room: an id from another room is not found
   async function itemOr404(room, request) {
     const item = await findItem(app.db, room.id, request.params.itemId, request.userId);
     if (item == null) throw new HttpProblem(404, 'item_not_found');
@@ -171,11 +171,9 @@ export default async function roomTracksRoutes(app) {
     },
   );
 
-  // Who may press play, pause, seek and skip: the owner from any of his devices, or a friend
-  // the active device was delegated to (delegation/access.js). 403 with the reason as code:
-  // no_active_device, not_delegated, delegation_expired.
-  // Returns the active device id after the call: an owner device that acts while no device
-  // plays becomes the player.
+  // Play, pause, seek and skip are allowed to the owner (any of their devices) and to friends
+  // the active device is delegated to. An owner device acting while nothing plays becomes the
+  // player. Returns the active device id.
   async function assertCanControl(room, request) {
     let activeId = await readActiveDevice(app.redis, room.id);
     const isOwner = request.userId === room.ownerId;
@@ -201,7 +199,6 @@ export default async function roomTracksRoutes(app) {
     return activeId;
   }
 
-  // Every command leaves a line: who, from which device, on which room and player
   function logCommand(request, room, activeDeviceId, action, extra = {}) {
     request.log.info(
       {
@@ -244,13 +241,11 @@ export default async function roomTracksRoutes(app) {
 
       const expectedItemId = request.body?.expectedRoomTrackId;
       const next = await skip(app.db, room.id, { expectedItemId });
-      // undefined: the room was deleted between the check and the lock
       if (next === undefined) throw new HttpProblem(404, 'not_found');
       if (next === STALE) throw new HttpProblem(409, 'stale');
       emitRoomChanged(app.io, room, 'queue');
       logCommand(request, room, activeDeviceId, 'skip');
 
-      // The playing device plays the next track right away
       let playback = null;
       if (next)
         playback = await writePlayback(app.redis, room.id, next, { playing: true, positionMs: 0 });
@@ -261,7 +256,7 @@ export default async function roomTracksRoutes(app) {
     },
   );
 
-  // canControl in the answer: whether this caller may press the buttons, without trying
+  // Whether the caller may use the controls, sent with the playback state
   async function callerCanControl(room, request, activeId) {
     if (request.userId === room.ownerId) return true;
     if (activeId != null && !(await isDeviceOnline(app.io, activeId))) return false;

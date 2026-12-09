@@ -1,8 +1,8 @@
-// Browser script of the email link pages (verify-email, reset-password).
-// Text is only ever set with textContent: nothing from the URL or the API is parsed as HTML.
+// Browser script of the pages opened from email links (verify-email, reset-password).
+// The token is removed from the URL once read, and only used when the user clicks the button
+// (mail scanners that open links must not use it up).
 
 const token = new URLSearchParams(location.search).get('token') ?? '';
-// Out of the address bar and the history once read: the token is a single-use credential
 history.replaceState(null, '', location.pathname);
 
 const page = document.body.dataset.page;
@@ -30,7 +30,6 @@ async function post(path, body) {
 const BAD_LINK = 'This link is invalid or has expired. Ask the app for a new one.';
 
 const actions = {
-  // A button, not an automatic call: mail scanners that open links must not use up the token
   'verify-email': async () => {
     const code = await post('/v1/users/verify-email', { token });
     if (!code)

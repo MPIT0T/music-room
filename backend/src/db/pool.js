@@ -1,3 +1,4 @@
+// MariaDB connection pool. Dates are read and written in UTC on both sides.
 import mysql from 'mysql2/promise';
 
 export const pool = mysql.createPool({
@@ -8,7 +9,6 @@ export const pool = mysql.createPool({
   database: process.env.DB_NAME,
   waitForConnections: true,
   connectionLimit: 10,
-  // mysql2 option (no underscore): read/write JS Dates as UTC; the SET below aligns the server session
   timezone: 'Z',
 });
 

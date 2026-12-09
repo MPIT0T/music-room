@@ -1,3 +1,4 @@
+// Music genres users can pick in their profile.
 import { z } from 'zod';
 import { problemSchema } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';

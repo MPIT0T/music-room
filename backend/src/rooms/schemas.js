@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { trackResponse } from '../tracks/schemas.js';
 import { safeText } from '../validation.js';
 
+// Request and response schemas of the room routes (zod, also used for the /docs)
+
 const isoDate = z.codec(z.iso.datetime({ offset: true }), z.date(), {
   decode: (text) => new Date(text),
   encode: (date) => date.toISOString(),
@@ -10,7 +12,7 @@ const isoDate = z.codec(z.iso.datetime({ offset: true }), z.date(), {
 const visibility = z.enum(['public', 'private']);
 const accessPolicy = z.enum(['everyone', 'invited', 'place_time']);
 const roomWindow = z.object({ start: isoDate, end: isoDate });
-// iBeacon minor: 16 bits, one per room (the UUID and major are fixed for the whole app)
+// iBeacon minor: one per room (the UUID and major are fixed for the whole app)
 const beaconMinor = z.number().int().min(0).max(65_535);
 
 const latitude = z.number().min(-90).max(90);
@@ -18,10 +20,10 @@ const longitude = z.number().min(-180).max(180);
 const roomPlace = z.object({
   lat: latitude,
   lng: longitude,
-  // Leave a margin: a phone indoors is often off by tens of meters
   radiusM: z.number().int().min(10).max(50_000).describe('Who is farther away cannot vote'),
 });
 
+// Rules across fields: the window must end after it starts, place_time needs a window and a place
 export function roomRuleIssues(room) {
   const issues = [];
   if (room.window != null && !(room.window.end > room.window.start)) {
@@ -181,7 +183,7 @@ export const transferBody = z.object({
   deviceId: z.uuid().describe('One of my devices, online'),
 });
 
-// "lat,lng" as decimal degrees, e.g. "45.750000,4.850000"
+// X-Location header: "lat,lng" in decimal degrees, e.g. "45.750000,4.850000"
 const location = z
   .string()
   .max(64)

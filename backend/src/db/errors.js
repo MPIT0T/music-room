@@ -1,5 +1,5 @@
-// MariaDB errors that mean "the client asked for something impossible", not a bug.
-// Each entry is [HTTP status, problem code]; the problem handler (src/errors.js) sends them.
+// Maps MariaDB errors caused by the client (duplicate, missing reference...) to HTTP problems,
+// so the routes can rely on constraints instead of checking first. [HTTP status, problem code]
 const DEFAULTS = {
   1062: [409, 'already_exists'], // ER_DUP_ENTRY
   1451: [409, 'still_referenced'], // ER_ROW_IS_REFERENCED_2 (RESTRICT foreign key)
@@ -17,14 +17,12 @@ const BY_CONSTRAINT = {
   beacon_minor: [409, 'beacon_taken'],
 };
 
-// "... CONSTRAINT `fk_x` ..." (1451, 1452) or "... for key 'uq_x'" (1062)
 function constraintName(err) {
   const msg = err?.sqlMessage;
   return msg?.match(/CONSTRAINT `([^`]+)`/)?.[1] ?? msg?.match(/for key '([^']+)'/)?.[1];
 }
 
-// Returns { status, code } for a known MariaDB error, undefined for anything else.
-// The SQL message is never part of the result: it contains the duplicated values (emails...).
+// Returns { status, code } for a known MariaDB error, undefined for anything else
 export function dbErrorProblem(err) {
   const fallback = DEFAULTS[err?.errno];
   if (!fallback) return undefined;

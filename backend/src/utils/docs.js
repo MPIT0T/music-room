@@ -2,7 +2,8 @@ import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
 import { jsonSchemaTransform } from 'fastify-type-provider-zod';
 
-// Socket.IO is not described by OpenAPI: its contract lives here, shown at the top of /docs
+// OpenAPI docs at /docs, generated from the zod schemas. The Socket.IO contract is not part of
+// OpenAPI, so it is written here and shown at the top of the page.
 const REALTIME_DOC = `
 Errors are \`application/problem+json\` (RFC 9457): clients branch on \`code\`.
 

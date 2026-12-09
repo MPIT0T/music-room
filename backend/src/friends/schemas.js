@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { safeText } from '../validation.js';
 
-// copy paste from rooms/schemas.js
 const isoDate = z.codec(z.iso.datetime({ offset: true }), z.date(), {
   decode: (text) => new Date(text),
   encode: (date) => date.toISOString(),

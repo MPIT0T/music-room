@@ -1,3 +1,5 @@
+// Rooms and their members (database access)
+
 export function toRoom(row) {
   return {
     id: row.id,
@@ -7,7 +9,6 @@ export function toRoom(row) {
     visibility: row.visibility,
     accessPolicy: row.access_policy,
     window: row.starts_at == null ? null : { start: row.starts_at, end: row.ends_at },
-    // DECIMAL columns come back as strings
     place:
       row.latitude == null
         ? null
@@ -19,6 +20,7 @@ export function toRoom(row) {
   };
 }
 
+// The room and whether the user is a member of it
 export async function findRoomForUser(db, roomId, userId) {
   const [rows] = await db.query(
     `SELECT r.*, (rm.user_id IS NOT NULL) AS is_invited
@@ -31,7 +33,7 @@ export async function findRoomForUser(db, roomId, userId) {
   return { room: toRoom(rows[0]), isInvited: Boolean(rows[0].is_invited) };
 }
 
-// A beacon talks to anyone nearby: it only ever reveals a public room
+// Room broadcast by a beacon: public rooms only, since anyone nearby picks it up
 export async function findRoomByBeacon(db, beaconMinor) {
   const [rows] = await db.query(
     "SELECT * FROM rooms WHERE beacon_minor = ? AND visibility = 'public'",
@@ -40,7 +42,7 @@ export async function findRoomByBeacon(db, beaconMinor) {
   return rows.length === 0 ? null : toRoom(rows[0]);
 }
 
-// What the user can find: public rooms, and private ones they own or were invited to
+// Public rooms, and private ones the user owns or is a member of
 export async function listVisibleRooms(db, userId, limit) {
   const [rows] = await db.query(
     `SELECT r.*
@@ -83,6 +85,7 @@ export async function insertRoom(db, ownerId, input) {
   return toRoom(rows[0]);
 }
 
+// Optimistic locking: returns null if the room changed since expectedVersion
 export async function updateRoom(db, roomId, expectedVersion, room) {
   const [result] = await db.query(
     `UPDATE rooms

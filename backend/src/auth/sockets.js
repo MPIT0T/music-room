@@ -1,10 +1,9 @@
-// io is attached in server.js after buildApp: absent in tests and scripts, nothing to close then.
-// The Redis adapter forwards the call, so sockets on every API instance are closed.
+// Closes the realtime sockets of a signed-out device or user, on every API instance
+// (through the Redis adapter). app.io is absent in tests and scripts.
 export function disconnectDevice(app, deviceId) {
   app.io?.in(`device:${deviceId}`).disconnectSockets(true);
 }
 
-// Every device of the user (password reset): sockets joined user:<id> at connection
 export function disconnectUser(app, userId) {
   app.io?.in(`user:${userId}`).disconnectSockets(true);
 }

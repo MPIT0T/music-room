@@ -1,7 +1,7 @@
 import { HttpProblem } from '../errors.js';
 
-// Premium is for organizers: free accounts join, vote and propose anywhere, and host one
-// public room open to everyone. Private rooms, licences and beacons need premium.
+// Free / premium plans. Free accounts join, vote and propose anywhere, and host one public room
+// open to everyone. Private rooms, restricted access policies and beacons need premium.
 export const FREE_ROOM_LIMIT = 1;
 
 const PREMIUM_FIELDS = [
@@ -22,8 +22,8 @@ const PREMIUM_FIELDS = [
   },
 ];
 
-// What in room needs premium. With previous (PATCH), a value already stored is not counted:
-// an account back on free keeps its rooms as they are, edits the rest, and can downgrade them
+// Fields of the room that need premium. On a PATCH, values already stored are not counted:
+// an account back on free keeps its rooms as they are.
 export function premiumIssues(room, previous) {
   return PREMIUM_FIELDS.filter(
     ({ field, needs }) => needs(room[field]) && room[field] !== previous?.[field],

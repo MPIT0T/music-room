@@ -1,7 +1,6 @@
 import Redis from 'ioredis';
 
-// lazyConnect: importing this module must not open sockets (tests would hang);
-// each client connects on its first command.
+// Redis clients: one for commands, pub/sub for the Socket.IO adapter. Each connects on first use.
 export const redis = new Redis(process.env.REDIS_URL, {
   maxRetriesPerRequest: 5,
   lazyConnect: true,

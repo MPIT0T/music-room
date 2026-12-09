@@ -1,3 +1,4 @@
+// Friends: requests, accept / refuse, unfriend, list and user search.
 import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';

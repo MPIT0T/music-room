@@ -1,3 +1,4 @@
+// Empties the database between tests. Refused in production.
 const TABLES_IN_ORDER = ['rooms', 'users', 'tracks'];
 
 export async function resetDb(pool) {

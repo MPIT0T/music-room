@@ -3,17 +3,16 @@ import { cleanText } from '../validation.js';
 import { HttpProblem } from '../errors.js';
 
 const GOOGLE_ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
-// Fetched on first use, then cached and refreshed by jose when Google rotates its keys
 const GOOGLE_JWKS_URL = new URL('https://www.googleapis.com/oauth2/v3/certs');
 const DISPLAY_NAME_MAX = 50;
 
-// Verifies Google ID tokens. jwks is injectable: tests sign with their own RSA key, offline.
+// Verifies Google ID tokens against Google's public keys. The audience must be one of our
+// client IDs: a token issued to another app is refused. jwks is injectable for offline tests.
 export function createGoogleVerifier({ audiences, jwks = createRemoteJWKSet(GOOGLE_JWKS_URL) }) {
   return {
     configured: audiences.length > 0,
 
     async verify(idToken) {
-      // aud must be one of our client IDs: a token issued to another app must not open a session here
       const { payload } = await jwtVerify(idToken, jwks, {
         issuer: GOOGLE_ISSUERS,
         audience: audiences,
@@ -33,13 +32,13 @@ export function createGoogleVerifier({ audiences, jwks = createRemoteJWKSet(GOOG
   };
 }
 
-// Our JWKS fetch failed (network, Google down): not the client's fault, the token was not judged
+// True when Google's keys could not be fetched: a 503, not the client's fault
 export function isGoogleUnavailable(err) {
   return !err.code || err.code === 'ERR_JWKS_TIMEOUT' || err.code === 'ERR_JOSE_GENERIC';
 }
 
-// Shared by sign-in and account linking: one place for the checks, the error codes and the logs.
-// Only the reason is ever logged: the ID token is a bearer credential for its lifetime.
+// Shared by sign-in and account linking. Maps failures to 503 oauth_unavailable or
+// 401 invalid_oauth_token; the token itself is never logged.
 export async function verifyGoogleIdToken(app, request, idToken) {
   if (!app.googleVerifier.configured) throw new HttpProblem(503, 'oauth_unavailable');
   try {

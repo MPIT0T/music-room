@@ -1,4 +1,5 @@
-// Only the columns the auth routes need; password_hash never leaves this layer through toPublicUser
+// User lookups for the auth routes. password_hash never leaves this layer (see toPublicUser).
+
 export async function findUserByEmail(db, email) {
   const [[row]] = await db.query(
     `SELECT u.id, u.email, u.password_hash, u.email_verified_at, u.display_name, u.avatar_url, u.plan,
@@ -12,7 +13,6 @@ export async function findUserByEmail(db, email) {
   return row ?? null;
 }
 
-// Same columns, written out: the SQL lint rule forbids building a query with ${}
 export async function findUserById(db, id) {
   const [[row]] = await db.query(
     `SELECT u.id, u.email, u.password_hash, u.email_verified_at, u.display_name, u.avatar_url, u.plan,
@@ -26,7 +26,7 @@ export async function findUserById(db, id) {
   return row ?? null;
 }
 
-// The "user" object of the contract
+// The user object sent to the client
 export function toPublicUser(row) {
   const oauth = row.oauth_providers ? row.oauth_providers.split(',') : [];
   return {
@@ -40,7 +40,7 @@ export function toPublicUser(row) {
   };
 }
 
-// Locks the user row until the transaction ends: checks made on the plan cannot race
+// Reads the plan and locks the user row until the transaction ends, so plan checks cannot race
 export async function lockPlan(conn, userId) {
   const [[row]] = await conn.query('SELECT plan FROM users WHERE id = ? FOR UPDATE', [userId]);
   return row?.plan ?? null;
