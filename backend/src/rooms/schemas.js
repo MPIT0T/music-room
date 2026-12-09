@@ -175,7 +175,7 @@ export const skipBody = z
     expectedRoomTrackId: z
       .uuid()
       .optional()
-      .describe('The item the remote saw playing: 409 stale if it already changed'),
+      .describe('The item the caller saw playing: 409 stale if it already changed'),
   })
   .nullish();
 

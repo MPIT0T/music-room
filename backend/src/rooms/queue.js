@@ -109,18 +109,19 @@ export async function unvote(db, itemId, userId) {
 export const STALE = Symbol('stale');
 // Ends the playing item and starts the most voted one. The room row is locked so concurrent
 // skips run one after the other. Returns the new playing item, null if the queue was empty,
-// undefined if the room is gone, STALE if expectedItem is no longer the playing one.
-export async function skip(db, roomId, { expectedItem } = {}) {
+// undefined if the room is gone, STALE if expectedItemId is given and no longer plays.
+export async function skip(db, roomId, { expectedItemId } = {}) {
   return withTransaction(db, async (conn) => {
     const [[room]] = await conn.query('SELECT id FROM rooms WHERE id = ? FOR UPDATE', [roomId]);
     if (!room) return undefined;
 
-    if (expectedItem != null) {
+    if (expectedItemId != null) {
       const [[playing]] = await conn.query(
         `SELECT id FROM room_tracks WHERE room_id = ? AND status = 'playing'`,
         [roomId],
       );
-      if (playing?.id !== expectedItem) return STALE;
+      // MariaDB returns UUIDs in lowercase, a client may send capitals
+      if (playing?.id !== expectedItemId.toLowerCase()) return STALE;
     }
 
     await conn.query(

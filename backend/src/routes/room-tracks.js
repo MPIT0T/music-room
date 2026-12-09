@@ -221,11 +221,13 @@ export default async function roomTracksRoutes(app) {
       'The owner (any of his devices) or a friend the playing device was delegated to. The ' +
       'playing track becomes played and the most voted queued track starts (`playing` is null ' +
       'if the queue was empty). The playing device also calls it when a track ends. Concurrent ' +
-      'skips run one after the other; with `expectedRoomTrackId`, a skip whose track already ' +
-      'changed answers 409 stale and skips nothing. Returns the new queue. Subscribers ' +
-      'receive `room.changed` with `change: "queue"`, then `room.playback` with the new track ' +
-      'playing from 0 (or `playback: null`). 403 no_active_device, not_delegated, ' +
-      'delegation_expired.',
+      'skips run one after the other: without `expectedRoomTrackId` each one ends a track; ' +
+      'with it, a skip whose track already changed answers 409 stale and skips nothing, so ' +
+      'two clients that saw the same track never skip twice. Returns the new queue. ' +
+      'Subscribers receive `room.changed` with `change: "queue"`, then `room.playback` with ' +
+      'the new track playing from 0 (or `playback: null`). 403 no_active_device, ' +
+      'not_delegated, delegation_expired. 409 device_offline: a friend acts while the playing ' +
+      'device is offline.',
     security: [{ bearerAuth: [] }],
     params: roomParams,
     body: skipBody,

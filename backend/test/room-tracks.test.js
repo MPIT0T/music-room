@@ -105,8 +105,14 @@ const unvote = (actor, roomId, itemId, extra = {}) =>
     url: `/v1/rooms/${roomId}/tracks/${itemId}/vote`,
     headers: { ...auth(actor), ...extra },
   });
-const skip = (actor, roomId) =>
-  app.inject({ method: 'POST', url: `/v1/rooms/${roomId}/skip`, headers: auth(actor) });
+// payload: the body, such as { expectedRoomTrackId }; none by default
+const skip = (actor, roomId, payload) =>
+  app.inject({
+    method: 'POST',
+    url: `/v1/rooms/${roomId}/skip`,
+    headers: auth(actor),
+    ...(payload === undefined ? {} : { payload }),
+  });
 const getPlayback = (actor, roomId) =>
   app.inject({ url: `/v1/rooms/${roomId}/playback`, headers: auth(actor) });
 const putPlayback = (actor, roomId, payload) =>
@@ -139,6 +145,14 @@ async function fill(room, ...names) {
 
 const queueTitles = async (actor, roomId) =>
   (await getQueue(actor, roomId)).json().queue.map((item) => item.track.title);
+
+// { itemId: status } for every item of the room, played ones included
+async function roomStatuses(room) {
+  const [rows] = await app.db.query('SELECT id, status FROM room_tracks WHERE room_id = ?', [
+    room.id,
+  ]);
+  return Object.fromEntries(rows.map((row) => [row.id, row.status]));
+}
 
 test('a new room has nothing playing and an empty queue', async () => {
   const room = await createRoom(users.owner, { name: 'Empty' });
@@ -394,6 +408,47 @@ test('skip: the most voted track starts, the previous one is played', async () =
   assert.deepEqual((await skip(users.owner, room.id)).json(), { playing: null, queue: [] });
 });
 
+test('skip with an expectedRoomTrackId that is not playing: 409 stale, nothing skipped', async () => {
+  const room = await createRoom(users.owner, { name: 'Stale skip' });
+  const [a, b] = await fill(room, 'a', 'b');
+
+  // Nothing plays yet: any expected item is stale
+  assertProblem(await skip(users.owner, room.id, { expectedRoomTrackId: a }), 409, 'stale');
+  assert.equal((await skip(users.owner, room.id)).json().playing.id, a);
+  const playback = (await getPlayback(users.owner, room.id)).json().playback;
+  sent.length = 0;
+
+  // An unknown id, then an item of the room that is queued, not playing
+  for (const expectedRoomTrackId of [randomUUID(), b]) {
+    assertProblem(await skip(users.owner, room.id, { expectedRoomTrackId }), 409, 'stale');
+  }
+  assert.deepEqual(await roomStatuses(room), { [a]: 'playing', [b]: 'queued' });
+  assert.deepEqual((await getPlayback(users.owner, room.id)).json().playback, playback);
+  assert.deepEqual(sent, []);
+
+  // The playing item goes through, even written in capitals (still a valid UUID)
+  const res = await skip(users.owner, room.id, { expectedRoomTrackId: a.toUpperCase() });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(res.json().playing.id, b);
+  assert.deepEqual(await roomStatuses(room), { [a]: 'played', [b]: 'playing' });
+});
+
+test('expectedRoomTrackId is optional: without it, skip ends whatever plays', async () => {
+  const room = await createRoom(users.owner, { name: 'Plain skip' });
+  const [a, b, c] = await fill(room, 'a', 'b', 'c');
+  await skip(users.owner, room.id); // a is playing
+
+  assertProblem(
+    await skip(users.owner, room.id, { expectedRoomTrackId: 'nope' }),
+    400,
+    'validation_failed',
+  );
+  // No body, then an empty one
+  assert.equal((await skip(users.owner, room.id)).json().playing.id, b);
+  assert.equal((await skip(users.owner, room.id, {})).json().playing.id, c);
+  assert.deepEqual(await roomStatuses(room), { [a]: 'played', [b]: 'played', [c]: 'playing' });
+});
+
 test('without a delegation, a member or a stranger cannot skip (403)', async () => {
   const room = await createRoom(users.owner, { name: 'Owner skips' });
   await fill(room, 'a');
@@ -603,4 +658,28 @@ test('3 skips at once run one after the other: never two tracks playing', async 
   );
   const counts = Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
   assert.deepEqual(counts, { played: 2, playing: 1 });
+});
+
+test('two skips of the same track at once: one 200, one 409 stale, one track played', async () => {
+  const room = await createRoom(users.owner, { name: 'Double skip' });
+  const [a, b, c] = await fill(room, 'a', 'b', 'c');
+  await skip(users.owner, room.id); // a is playing
+  sent.length = 0;
+
+  // Both clients saw a playing, e.g. the player at the end of the track and a remote
+  const results = await Promise.all(
+    [1, 2].map(() => skip(users.owner, room.id, { expectedRoomTrackId: a })),
+  );
+  const [done, refused] = results.toSorted((x, y) => x.statusCode - y.statusCode);
+  assert.equal(done.statusCode, 200, done.body);
+  assert.equal(done.json().playing.id, b);
+  assertProblem(refused, 409, 'stale');
+
+  assert.deepEqual(await roomStatuses(room), { [a]: 'played', [b]: 'playing', [c]: 'queued' });
+  assert.equal((await getPlayback(users.owner, room.id)).json().playback.roomTrackId, b);
+  // The refused skip tells nobody
+  assert.deepEqual(
+    sent.map((entry) => entry.event),
+    ['room.changed', 'room.playback'],
+  );
 });
