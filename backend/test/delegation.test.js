@@ -376,6 +376,9 @@ test('two remotes skip the same track at once: one skip, the other gets 409 stal
     extra.push(row.id);
     await request(as(users.owner), 'POST', `/v1/rooms/${room.id}/tracks`, { trackId: row.id });
   }
+  // The PC plays and stays online: the friend acts through his delegation, the phone is a remote.
+  // Offline, the friend would get 409 device_offline and the race would not be tested.
+  online.add(`device:${pc()}`);
   const first = await request(as(users.owner, 'pc'), 'POST', `/v1/rooms/${room.id}/skip`);
   const playingId = first.json().playing.id;
   await grant(as(users.owner), pc(), users.friend.id);
@@ -388,7 +391,9 @@ test('two remotes skip the same track at once: one skip, the other gets 409 stal
       expectedRoomTrackId: playingId,
     }),
   ]);
-  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409]);
+  const [done, refused] = results.toSorted((a, b) => a.statusCode - b.statusCode);
+  assert.equal(done.statusCode, 200, done.body);
+  assertProblem(refused, 409, 'stale');
   const [[{ n }]] = await app.db.query(
     "SELECT COUNT(*) AS n FROM room_tracks WHERE room_id = ? AND status = 'played'",
     [room.id],
