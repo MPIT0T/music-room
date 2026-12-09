@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:music_room/core/rooms_service.dart';
+import 'package:music_room/data/models/room.dart';
+import 'package:music_room/ui/screens/discover/discover_screen.dart';
+
+Room room(String id, String name, {String visibility = 'public'}) => Room(
+  id: id,
+  ownerId: 'u1',
+  name: name,
+  visibility: visibility,
+  accessPolicy: 'everyone',
+  version: 1,
+  createdAt: DateTime.utc(2026, 11, 25),
+  updatedAt: DateTime.utc(2026, 11, 25),
+);
+
+class FakeRoomService implements RoomService {
+  List<Room> rooms = [];
+  RoomFailure? failure;
+
+  @override
+  Future<List<Room>> listRoom() async {
+    if (failure != null) throw failure!;
+    return rooms;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  late FakeRoomService service;
+
+  setUp(() => service = FakeRoomService());
+
+  Future<GoRouter> open(WidgetTester tester) async {
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => DiscoverScreen(service: service),
+        ),
+        GoRoute(
+          path: '/rooms/:id',
+          builder: (_, s) => Text('room ${s.pathParameters['id']}'),
+        ),
+        // The "+" button of the app bar
+        GoRoute(path: '/rooms/new', builder: (_, _) => const Text('new')),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle(); // waits for _load
+    return router;
+  }
+
+  testWidgets('lists public rooms only and opens one on tap', (tester) async {
+    service.rooms = [
+      room('r1', 'Party'),
+      room('r2', 'Secret', visibility: 'private'),
+    ];
+    await open(tester);
+
+    expect(find.text('Party'), findsOneWidget);
+    expect(find.text('Secret'), findsNothing);
+
+    await tester.tap(find.text('Party'));
+    await tester.pumpAndSettle();
+    expect(find.text('room r1'), findsOneWidget);
+  });
+
+  testWidgets('shows a message when there is no public room', (tester) async {
+    service.rooms = [room('r2', 'Secret', visibility: 'private')];
+    await open(tester);
+
+    expect(find.textContaining('No public room'), findsOneWidget);
+  });
+
+  testWidgets('shows the error and retries', (tester) async {
+    service.failure = const RoomFailure('network', 'Cannot reach the server');
+    await open(tester);
+    expect(find.text('Cannot reach the server'), findsOneWidget);
+
+    service.failure = null;
+    service.rooms = [room('r1', 'Party')];
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Party'), findsOneWidget);
+    expect(find.text('Cannot reach the server'), findsNothing);
+  });
+}
