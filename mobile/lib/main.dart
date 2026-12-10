@@ -13,6 +13,7 @@ Future<void> main() async {
   };
   runApp(
     MaterialApp.router(
+      debugShowCheckedModeBanner: false,
       routerConfig: AppRouterConfig.router,
       theme: buildAppTheme(Brightness.light),
       darkTheme: buildAppTheme(Brightness.dark),

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/services.dart';
+import 'package:music_room/data/models/profile.dart';
 import 'package:music_room/data/models/room.dart';
+import 'package:music_room/profile/profile_service.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 
 /// Lets the owner rename the room, change who sees it and who votes, or delete it.
@@ -11,20 +13,23 @@ Future<bool> showRoomSettingsSheet(
   BuildContext context, {
   required Room room,
   RoomService? service,
+  ProfileService? profile,
 }) async =>
     await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _RoomSettingsSheet(room: room, service: service),
+      builder: (_) =>
+          _RoomSettingsSheet(room: room, service: service, profile: profile),
     ) ??
     false;
 
 class _RoomSettingsSheet extends StatefulWidget {
-  const _RoomSettingsSheet({required this.room, this.service});
+  const _RoomSettingsSheet({required this.room, this.service, this.profile});
 
   final Room room;
   final RoomService? service;
+  final ProfileService? profile;
 
   @override
   State<_RoomSettingsSheet> createState() => _RoomSettingsSheetState();
@@ -43,6 +48,15 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
   bool _busy = false;
   String? _error;
 
+  // Unknown until loaded (or if loading fails): nothing is greyed, the server still refuses
+  Plan? _plan;
+
+  bool get _isFree => _plan == Plan.free;
+
+  // A free account keeps the premium values its room already has, but cannot add new ones
+  bool get _privateLocked => _isFree && _room.visibility != 'private';
+  bool get _invitedLocked => _isFree && _room.accessPolicy != 'invited';
+
   bool get _placeTime => _room.accessPolicy == AccessPolicy.placeTime.apiValue;
 
   @override
@@ -50,6 +64,22 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
     super.initState();
     // The save button follows the name
     _name.addListener(() => setState(() {}));
+    _loadPlan();
+  }
+
+  Future<void> _loadPlan() async {
+    try {
+      final me = await (widget.profile ?? profileService).me();
+      if (!mounted) return;
+      setState(() {
+        _plan = me.plan;
+        // Undo a premium choice made while the plan was loading
+        if (_privateLocked) _visibility = _room.visibility;
+        if (_invitedLocked) _policy = _room.accessPolicy;
+      });
+    } on ProfileFailure {
+      // Keep everything enabled: a premium choice gets the server's premium_required
+    }
   }
 
   @override
@@ -143,16 +173,17 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
           ),
           const SizedBox(height: Space.lg),
           SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(
+            segments: [
+              const ButtonSegment(
                 value: 'public',
                 label: Text('Public'),
                 icon: Icon(Icons.public),
               ),
               ButtonSegment(
                 value: 'private',
-                label: Text('Private'),
-                icon: Icon(Icons.lock_outline),
+                label: Text(_privateLocked ? 'Private · Premium' : 'Private'),
+                icon: const Icon(Icons.lock_outline),
+                enabled: !_privateLocked,
               ),
             ],
             selected: {_visibility},
@@ -166,9 +197,18 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
             )
           else
             SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'everyone', label: Text('Everyone votes')),
-                ButtonSegment(value: 'invited', label: Text('Invited vote')),
+              segments: [
+                const ButtonSegment(
+                  value: 'everyone',
+                  label: Text('Everyone votes'),
+                ),
+                ButtonSegment(
+                  value: 'invited',
+                  label: Text(
+                    _invitedLocked ? 'Invited vote · Premium' : 'Invited vote',
+                  ),
+                  enabled: !_invitedLocked,
+                ),
               ],
               selected: {_policy},
               onSelectionChanged: (s) => setState(() => _policy = s.first),
