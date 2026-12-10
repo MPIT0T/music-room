@@ -14,20 +14,17 @@ const googleEnv = z.object({
 });
 
 // audiences: the client IDs accepted in the `aud` claim of a Google ID token
-export function readGoogleConfig(env = process.env) {
-  const { GOOGLE_CLIENT_ID_WEB: web, GOOGLE_CLIENT_ID_ANDROID: android } = googleEnv.parse(env);
-  return {
-    webClientId: web,
-    androidClientId: android,
-    audiences: [web, android].filter(Boolean),
-  };
+export function readGoogleConfig() {
+  const env = googleEnv.parse(process.env);
+  return { audiences: [env.GOOGLE_CLIENT_ID_WEB, env.GOOGLE_CLIENT_ID_ANDROID].filter(Boolean) };
 }
 
 const blank = (v) => (v === '' ? undefined : v);
 
-// SMTP settings: Mailpit by default in dev, real values from .env in prod
+// SMTP settings: the Mailpit container by default, a real server when set in .env
+const MAILPIT_HOST = 'mailpit';
 const mailEnv = z.object({
-  SMTP_HOST: z.preprocess(blank, z.string().default('mailpit')),
+  SMTP_HOST: z.preprocess(blank, z.string().default(MAILPIT_HOST)),
   SMTP_PORT: z.preprocess(blank, z.coerce.number().int().min(1).max(65535).default(1025)),
   SMTP_USER: z.preprocess(blank, z.string().optional()),
   SMTP_PASSWORD: z.preprocess(blank, z.string().optional()),
@@ -36,12 +33,11 @@ const mailEnv = z.object({
     blank,
     z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
   ),
-  NODE_ENV: z.string().optional(),
 });
 
 // Email links are built from APP_BASE_URL only, never from the request Host header
-export function readMailConfig(env = process.env) {
-  const e = mailEnv.parse(env);
+export function readMailConfig() {
+  const e = mailEnv.parse(process.env);
   return {
     from: e.MAIL_FROM,
     appBaseUrl: e.APP_BASE_URL.replace(/\/+$/, ''),
@@ -49,7 +45,8 @@ export function readMailConfig(env = process.env) {
       host: e.SMTP_HOST,
       port: e.SMTP_PORT,
       secure: e.SMTP_PORT === 465,
-      requireTLS: e.NODE_ENV === 'production' && e.SMTP_PORT !== 465,
+      // Mailpit stays on the Docker network and has no TLS; any other server must use it
+      requireTLS: e.SMTP_HOST !== MAILPIT_HOST && e.SMTP_PORT !== 465,
       auth: e.SMTP_USER ? { user: e.SMTP_USER, pass: e.SMTP_PASSWORD } : undefined,
     },
   };
@@ -72,11 +69,11 @@ const corsEnv = z.object({
   ),
 });
 
-export function readCorsConfig(env = process.env) {
-  return { origins: corsEnv.parse(env).CORS_ORIGINS };
+export function readCorsConfig() {
+  return { origins: corsEnv.parse(process.env).CORS_ORIGINS };
 }
 
-// Jamendo client ID. Optional: without it the music routes answer 503 (CI, tests)
+// Jamendo client ID. Optional: without it the music routes answer 503
 const musicEnv = z.object({
   JAMENDO_CLIENT_ID: z.preprocess(
     blank,
@@ -84,6 +81,6 @@ const musicEnv = z.object({
   ),
 });
 
-export function readMusicConfig(env = process.env) {
-  return { jamendoClientId: musicEnv.parse(env).JAMENDO_CLIENT_ID };
+export function readMusicConfig() {
+  return { jamendoClientId: musicEnv.parse(process.env).JAMENDO_CLIENT_ID };
 }

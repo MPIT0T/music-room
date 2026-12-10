@@ -39,7 +39,7 @@ export function canRemoveMember(room, role, actorId, memberId) {
   return role === 'owner' || (role === 'invited' && actorId === memberId);
 }
 
-export function isWithinWindow(window, now) {
+function isWithinWindow(window, now) {
   if (window == null) return true;
   const t = now.getTime();
   return window.start.getTime() <= t && t < window.end.getTime();
@@ -49,7 +49,7 @@ const EARTH_RADIUS_M = 6_371_000;
 const rad = (deg) => (deg * Math.PI) / 180;
 
 // Distance in meters between two GPS points (haversine formula)
-export function distanceM(a, b) {
+function distanceM(a, b) {
   const dLat = rad(b.lat - a.lat);
   const dLng = rad(b.lng - a.lng);
   const h =
@@ -57,7 +57,7 @@ export function distanceM(a, b) {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
-export function isWithinPlace(place, location) {
+function isWithinPlace(place, location) {
   return distanceM(place, location) <= place.radiusM;
 }
 

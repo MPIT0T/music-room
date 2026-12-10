@@ -12,7 +12,7 @@ export const DENY = Object.freeze({
 const ALLOWED = Object.freeze({ allowed: true });
 const deny = (reason) => ({ allowed: false, reason });
 
-export function isDelegationActive(delegation, now) {
+function isDelegationActive(delegation, now) {
   if (delegation == null) return false;
   if (delegation.expiresAt == null) return true;
   return now.getTime() < delegation.expiresAt.getTime();

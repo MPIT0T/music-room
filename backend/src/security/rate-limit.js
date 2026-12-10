@@ -15,12 +15,12 @@ function results(replies) {
 
 // consume counts a hit, reset forgets them, refund gives one back, peek reads without counting.
 // Fails open: if Redis is down, requests are allowed rather than locking every user out.
-export function createRateLimiter(redis, { log } = {}) {
+export function createRateLimiter(redis, log) {
   async function guarded(rule, attempt) {
     try {
       return await attempt();
     } catch (err) {
-      log?.error(
+      log.error(
         { rule: rule.name, message: err.message },
         'rate limiter unavailable, request allowed',
       );

@@ -7,7 +7,6 @@ import { pub, sub, redis } from './redis.js';
 import { clientHeader, parseUserAgent } from '../logger.js';
 import { MAX_SOCKETS_PER_USER, MAX_SOCKET_MESSAGE_BYTES } from '../security/limits.js';
 import { loadVisibleRoom } from '../rooms/guards.js';
-import { devBroadcastHandler } from '../dev/socket.js';
 import { isDeviceOnline } from '../devices/presence.js';
 import { emitPlayback } from '../rooms/events.js';
 import { pauseRoomsOfDevice } from '../rooms/playback.js';
@@ -15,7 +14,7 @@ import { pauseRoomsOfDevice } from '../rooms/playback.js';
 const clientContext = (socket) => parseUserAgent(socket.handshake.headers?.['user-agent']);
 
 // Handshake: verifies the access token. Rejections are logged with a cap per IP.
-export function authenticateSocket(tokens, log, { rateLimiter, limits } = {}) {
+function authenticateSocket(tokens, log, { rateLimiter, limits }) {
   return async (socket, next) => {
     try {
       const { userId, deviceId } = await tokens.verifyAccessToken(socket.handshake.auth?.token);
@@ -36,7 +35,7 @@ export function authenticateSocket(tokens, log, { rateLimiter, limits } = {}) {
 }
 
 // Caps connections per user: a rate limit, and MAX_SOCKETS_PER_USER open at once
-export function limitConnections(io, { rateLimiter, limits, log }) {
+function limitConnections(io, { rateLimiter, limits, log }) {
   return async (socket, next) => {
     const { userId, deviceId } = socket.data;
     const refuse = (result) => {
@@ -57,10 +56,7 @@ export function limitConnections(io, { rateLimiter, limits, log }) {
   };
 }
 
-export function socketSetup(
-  httpServer,
-  { tokens, db, log, rateLimiter, limits, devTools = false },
-) {
+export function socketSetup(httpServer, { tokens, db, log, rateLimiter, limits }) {
   const io = new Server(httpServer, {
     cors: { origin: false },
     maxHttpBufferSize: MAX_SOCKET_MESSAGE_BYTES,
@@ -72,17 +68,14 @@ export function socketSetup(
 
   io.on('connection', (socket) => {
     handleConnection(socket, { db, log, rateLimiter, limits });
-    if (devTools) socket.on('dev:broadcast', devBroadcastHandler(io, socket));
     socket.on('disconnect', deviceOfflineHandler(io, redis, socket, log));
   });
-
-  io.on('close', () => {});
 
   return io;
 }
 
 // Per-socket setup: joins user:<id> and device:<id>, listens to subscribe / unsubscribe
-export function handleConnection(socket, { db, log, rateLimiter, limits }) {
+function handleConnection(socket, { db, log, rateLimiter, limits }) {
   const { userId, deviceId } = socket.data;
   const socketLog = log?.child({
     socketId: socket.id,
@@ -116,7 +109,7 @@ export function handleSocketClosing(app, io) {
 }
 
 // subscribe { roomId }: joins room:<id> if the user can see the room. Acks { ok, version | code }.
-export function subscribeHandler(socket, db, log, allowed = async () => true) {
+function subscribeHandler(socket, db, log, allowed) {
   return async (payload, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const roomId = clientHeader(payload?.roomId);
@@ -141,11 +134,11 @@ export function subscribeHandler(socket, db, log, allowed = async () => true) {
 }
 
 // When a device loses its last socket, pauses the rooms it was playing
-export function deviceOfflineHandler(io, redis, socket, log) {
+function deviceOfflineHandler(io, redis, socket, log) {
   return async () => {
     const { deviceId } = socket.data;
     try {
-      if (redis == null || (await isDeviceOnline(io, deviceId))) return;
+      if (await isDeviceOnline(io, deviceId)) return;
       for (const { roomId, playback } of await pauseRoomsOfDevice(redis, deviceId)) {
         emitPlayback(io, roomId, playback, deviceId);
         log?.info({ roomId, deviceId }, 'playing device offline, playback paused');
@@ -156,7 +149,7 @@ export function deviceOfflineHandler(io, redis, socket, log) {
   };
 }
 
-export function unsubscribeHandler(socket, log) {
+function unsubscribeHandler(socket, log) {
   return (payload) => {
     const roomId = clientHeader(payload?.roomId);
     if (typeof payload?.roomId !== 'string') {

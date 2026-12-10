@@ -14,26 +14,15 @@ import 'package:music_room/ui/widgets/widgets.dart';
 
 /// Public rooms of the others, and above them the rooms whose beacon the phone hears.
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({
-    super.key,
-    this.service,
-    this.profile,
-    this.scanBeacons = scanBeaconMinors,
-  });
-
-  final RoomService? service;
-  final ProfileService? profile;
-
-  /// Bluetooth scan, swapped in tests (no Bluetooth there)
-  final Future<Set<int>> Function() scanBeacons;
+  const DiscoverScreen({super.key});
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
-  late final RoomService _service = widget.service ?? roomService;
-  late final ProfileService _profile = widget.profile ?? profileService;
+  final _service = roomService;
+  final _profile = profileService;
 
   late final StreamSubscription<RealtimeEvent> _eventsSub;
   Timer? _reloadTimer;
@@ -108,7 +97,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Future<void> _runScan() async {
     try {
-      final minors = await widget.scanBeacons();
+      final minors = await scanBeaconMinors();
       final rooms = await Future.wait(minors.map(_service.findByBeacon));
       if (mounted) setState(() => _nearby = rooms.nonNulls.toList());
     } on RoomFailure catch (e) {

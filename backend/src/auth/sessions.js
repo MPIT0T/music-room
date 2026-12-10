@@ -3,9 +3,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { ACCESS_TOKEN_TTL_SECONDS } from './tokens.js';
 
-export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
+const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 // Two refreshes sent within this delay are a client race, not a theft
-export const REFRESH_GRACE_SECONDS = 10;
+const REFRESH_GRACE_SECONDS = 10;
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 

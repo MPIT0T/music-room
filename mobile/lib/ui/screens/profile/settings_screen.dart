@@ -10,19 +10,15 @@ import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
-  // The services can be swapped in tests; the app uses the shared ones
-  const SettingsScreen({super.key, this.profile, this.auth});
-
-  final ProfileService? profile;
-  final AuthService? auth;
+  const SettingsScreen({super.key});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  ProfileService get _profile => widget.profile ?? profileService;
-  AuthService get _auth => widget.auth ?? authService;
+  final _profile = profileService;
+  final _auth = authService;
 
   Me? _me;
   String? _error;

@@ -50,10 +50,9 @@ export function parseUserAgent(value) {
 }
 
 // pino options, passed to Fastify as `logger`
-export function loggerOptions({ level = process.env.LOG_LEVEL ?? 'info', stream } = {}) {
+export function loggerOptions() {
   return {
-    level,
-    stream,
+    level: process.env.LOG_LEVEL ?? 'info',
     redact: { paths: redactPaths, censor: '[REDACTED]' },
     serializers: {
       req: (req) => ({ method: req.method, route: routeOf(req) }),

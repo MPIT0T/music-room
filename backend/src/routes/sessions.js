@@ -48,7 +48,7 @@ const refreshBody = z.object({
   refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 
-export const sessionSchema = z.object({
+const sessionSchema = z.object({
   accessToken: z.string(),
   accessTokenExpiresIn: z.number().int(),
   refreshToken: z.string(),

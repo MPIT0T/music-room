@@ -9,25 +9,17 @@ import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
 class UserProfileScreen extends StatefulWidget {
-  // The services can be swapped in tests; the app uses the shared ones
-  const UserProfileScreen({
-    super.key,
-    required this.userId,
-    this.profiles,
-    this.friends,
-  });
+  const UserProfileScreen({super.key, required this.userId});
 
   final String userId;
-  final ProfileService? profiles;
-  final FriendsService? friends;
 
   @override
   State<UserProfileScreen> createState() => _UserProfileScreenState();
 }
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
-  ProfileService get _profiles => widget.profiles ?? profileService;
-  FriendsService get _friends => widget.friends ?? friendsService;
+  final _profiles = profileService;
+  final _friends = friendsService;
 
   UserProfile? _user;
   Friendship? _friendship; // null on my own profile: no friend button

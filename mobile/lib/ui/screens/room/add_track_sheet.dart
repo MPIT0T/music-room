@@ -14,31 +14,21 @@ import 'package:music_room/ui/widgets/widgets.dart';
 Future<void> showAddTrackSheet(
   BuildContext context, {
   required Future<bool> Function(QueueTrack track) onAdd,
-  Set<String> Function()? inRoom,
-  Future<List<QueueTrack>> Function(String query)? search,
+  required Set<String> Function() inRoom,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => _AddTrackSheet(
-    onAdd: onAdd,
-    inRoom: inRoom ?? () => const {},
-    search: search ?? queueService.search,
-  ),
+  builder: (_) => _AddTrackSheet(onAdd: onAdd, inRoom: inRoom),
 );
 
 class _AddTrackSheet extends StatefulWidget {
-  const _AddTrackSheet({
-    required this.onAdd,
-    required this.inRoom,
-    required this.search,
-  });
+  const _AddTrackSheet({required this.onAdd, required this.inRoom});
 
   final Future<bool> Function(QueueTrack track) onAdd;
 
   /// Ids of the tracks already in the room (playing or queued), read at each build
   final Set<String> Function() inRoom;
-  final Future<List<QueueTrack>> Function(String query) search;
 
   @override
   State<_AddTrackSheet> createState() => _AddTrackSheetState();
@@ -102,7 +92,7 @@ class _AddTrackSheetState extends State<_AddTrackSheet> {
       _error = null;
     });
     try {
-      final results = await widget.search(q);
+      final results = await queueService.search(q);
       _cache[key] = results;
       if (mounted && id == _searchId) setState(() => _results = results);
     } on QueueFailure catch (e) {

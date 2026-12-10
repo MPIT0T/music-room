@@ -12,7 +12,7 @@ abstract final class AppConfig {
   /// and from another school computer, whatever the machine running the stack.
   static String get apiBaseUrl {
     if (_apiBaseUrlOverride.isNotEmpty) return _apiBaseUrlOverride;
-    return kIsWeb ? apiUrlForPage(Uri.base) : 'http://localhost:3000';
+    return kIsWeb ? _apiUrlForPage(Uri.base) : 'http://localhost:3000';
   }
 
   /// "Web application" OAuth client: clientId on web, serverClientId on Android,
@@ -23,6 +23,5 @@ abstract final class AppConfig {
 }
 
 /// The API listens on port 3000 of the computer that served the web app.
-@visibleForTesting
-String apiUrlForPage(Uri page) =>
+String _apiUrlForPage(Uri page) =>
     Uri(scheme: page.scheme, host: page.host, port: 3000).toString();

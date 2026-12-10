@@ -16,9 +16,7 @@ class AuthFailure implements Exception {
 }
 
 class AuthService {
-  AuthService({ApiClient? api, SessionStore? store})
-    : _api = api ?? ApiClient(),
-      _store = store ?? SessionStore();
+  AuthService({required this._api, required this._store});
 
   final ApiClient _api;
   final SessionStore _store;
@@ -52,7 +50,7 @@ class AuthService {
       final res = await _api.postJson('/v1/sessions/oauth', {
         'provider': 'google',
         'idToken': idToken,
-        'device': currentDevice(),
+        'device': _currentDevice(),
         'deviceId': ?deviceId,
       });
       await _store.save(res.body);
@@ -70,7 +68,7 @@ class AuthService {
       final res = await _api.postJson('/v1/sessions', {
         'email': email.trim(),
         'password': password,
-        'device': currentDevice(),
+        'device': _currentDevice(),
         'deviceId': ?deviceId,
       });
       await _store.save(res.body);
@@ -173,9 +171,8 @@ class AuthService {
   }
 }
 
-/// The `device` object of the contract. kIsWeb first: dart:io Platform does not exist on web.
-@visibleForTesting
-Map<String, String> currentDevice() {
+/// The `device` object sent at sign-in. kIsWeb first: dart:io Platform does not exist on web.
+Map<String, String> _currentDevice() {
   if (kIsWeb) return {'name': 'Web browser', 'platform': 'web'};
   return switch (defaultTargetPlatform) {
     TargetPlatform.iOS => {'name': 'iPhone', 'platform': 'ios'},

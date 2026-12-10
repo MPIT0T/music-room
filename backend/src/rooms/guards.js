@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { canView, roleOf } from './access.js';
 import { findRoomForUser } from './repo.js';
 
-export const roomIdSchema = z.uuid();
+const roomIdSchema = z.uuid();
 
 export async function loadVisibleRoom(db, roomId, userId) {
   if (!roomIdSchema.safeParse(roomId).success) return null;

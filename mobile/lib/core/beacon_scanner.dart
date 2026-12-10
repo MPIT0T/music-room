@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 /// UUID broadcast by every Music Room beacon; the minor tells the room apart.
@@ -8,8 +7,7 @@ const _appleCompanyId = 0x004C;
 
 /// Minor of an iBeacon frame with our UUID, null for anything else.
 /// Frame after the company ID: 02 15, UUID (16 bytes), major (2), minor (2), tx power (1).
-@visibleForTesting
-int? minorOf(List<int> data) {
+int? _minorOf(List<int> data) {
   if (data.length < 23 || data[0] != 0x02 || data[1] != 0x15) return null;
   final uuid = data
       .sublist(2, 18)
@@ -28,7 +26,7 @@ Future<Set<int>> scanBeaconMinors({
   final sub = FlutterBluePlus.onScanResults.listen((results) {
     for (final r in results) {
       final data = r.advertisementData.manufacturerData[_appleCompanyId];
-      final minor = data == null ? null : minorOf(data);
+      final minor = data == null ? null : _minorOf(data);
       if (minor != null) minors.add(minor);
     }
   });

@@ -1,5 +1,11 @@
 name: music-room
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     container_name: music-room-db
@@ -12,11 +18,32 @@ services:
       MARIADB_PASSWORD: ${DB_PASSWORD}
     volumes:
       - db_data:/var/lib/mysql
+    mem_limit: 1g
+    logging: *logging
     healthcheck:
       test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
       interval: 5s
       timeout: 5s
       retries: 20
+
+  redis:
+    container_name: music-room-redis
+    image: redis:8.10.2-alpine
+    restart: unless-stopped
+    command: [ "redis-server", "--save", "", "--appendonly", "no" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Catches every email the API sends. Its UI (http://localhost:8025) only opens on this computer.
+  mailpit:
+    container_name: music-room-mailpit
+    image: axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
   api:
     container_name: music-room-api
@@ -30,22 +57,26 @@ services:
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      JAMENDO_CLIENT_ID: ${JAMENDO_CLIENT_ID:-}
       GOOGLE_CLIENT_ID_WEB: ${GOOGLE_CLIENT_ID_WEB:-}
       GOOGLE_CLIENT_ID_ANDROID: ${GOOGLE_CLIENT_ID_ANDROID:-}
-      CORS_ORIGINS: ${CORS_ORIGINS:-}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-no-reply@musicroom.local}
-      REDIS_URL: redis://redis:6379
       SEED_PASSWORD: ${SEED_PASSWORD:-}
-      JAMENDO_CLIENT_ID: ${JAMENDO_CLIENT_ID:-}
+    ports:
+      - "3000:3000"
+    mem_limit: 1g
+    logging: *logging
     healthcheck:
-      test: [ "CMD", "wget", "-qO-", "http://localhost:3000/health" ]
+      test: [ "CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -54,17 +85,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-
-  redis:
-    container_name: music-room-redis
-    image: redis:8.10.2-alpine
-    restart: unless-stopped
-    command: [ "redis-server", "--save", "", "--appendonly", "no" ]
-    healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
-      interval: 5s
-      timeout: 3s
-      retries: 20
 
 volumes:
   db_data:

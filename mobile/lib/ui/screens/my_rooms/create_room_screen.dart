@@ -11,10 +11,7 @@ import 'package:music_room/data/models/profile.dart';
 import 'package:music_room/profile/profile_service.dart';
 
 class CreateRoomScreen extends StatefulWidget {
-  // The service can be swapped in tests; the app uses the shared one
-  const CreateRoomScreen({super.key, this.profile});
-
-  final ProfileService? profile;
+  const CreateRoomScreen({super.key});
 
   @override
   State<CreateRoomScreen> createState() => _CreateRoomScreenState();
@@ -52,7 +49,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
   Future<void> _loadPlan() async {
     try {
-      final me = await (widget.profile ?? profileService).me();
+      final me = await profileService.me();
       if (!mounted) return;
       setState(() {
         _plan = me.plan;

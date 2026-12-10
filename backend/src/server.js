@@ -11,8 +11,6 @@ const io = socketSetup(app.server, {
   log: app.log,
   rateLimiter: app.rateLimiter,
   limits: app.limits,
-  devTools: app.devTools,
-  redis: app.redis,
 });
 
 app.decorate('io', io);

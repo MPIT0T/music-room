@@ -153,7 +153,7 @@ export const playbackBody = z.object({
     .describe('Position in the playing track when the owner phone sent it'),
 });
 
-export const playbackState = z.object({
+const playbackState = z.object({
   roomTrackId: z.uuid().describe('The playing queue item'),
   trackId: z.uuid(),
   playing: z.boolean(),

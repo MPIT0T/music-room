@@ -11,18 +11,15 @@ import 'package:music_room/profile/profile_service.dart';
 import 'package:go_router/go_router.dart';
 
 class MyRoomsScreen extends StatefulWidget {
-  const MyRoomsScreen({super.key, this.service, this.profile});
-
-  final RoomService? service;
-  final ProfileService? profile;
+  const MyRoomsScreen({super.key});
 
   @override
   State<MyRoomsScreen> createState() => _MyRoomsScreenState();
 }
 
 class _MyRoomsScreenState extends State<MyRoomsScreen> {
-  late final RoomService _service = widget.service ?? roomService;
-  late final ProfileService _profile = widget.profile ?? profileService;
+  final _service = roomService;
+  final _profile = profileService;
   String? _myId; // read once: a reload follows every room event
 
   final _realtime = realtimeService;

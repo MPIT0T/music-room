@@ -8,8 +8,7 @@ import 'package:music_room/data/models/room_playback.dart';
 /// Plays the sound of a room on this device, but only when the server says this device is
 /// the playing one (`activeDeviceId`); on the others it stays silent.
 class RoomPlayer {
-  RoomPlayer({required this.queue, required this.store, AudioPlayer? audio})
-    : _audio = audio ?? AudioPlayer() {
+  RoomPlayer({required this.queue, required this.store}) {
     _endSub = _audio.processingStateStream
         .where((s) => s == ProcessingState.completed)
         .listen((_) {
@@ -26,7 +25,7 @@ class RoomPlayer {
 
   final QueueService queue;
   final SessionStore store;
-  final AudioPlayer _audio;
+  final AudioPlayer _audio = AudioPlayer();
   late final StreamSubscription<ProcessingState> _endSub;
 
   // Queue item loaded in the audio player; null when this device is not the playing one

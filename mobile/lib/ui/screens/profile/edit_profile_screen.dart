@@ -10,17 +10,14 @@ const _maxGenres = 20;
 final _phonePattern = RegExp(r'^[0-9 +().-]{3,30}$');
 
 class EditProfileScreen extends StatefulWidget {
-  // The service can be swapped in tests; the app uses the shared one
-  const EditProfileScreen({super.key, this.service});
-
-  final ProfileService? service;
+  const EditProfileScreen({super.key});
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  ProfileService get _service => widget.service ?? profileService;
+  final _service = profileService;
 
   final _formKey = GlobalKey<FormState>();
   final _displayName = TextEditingController();

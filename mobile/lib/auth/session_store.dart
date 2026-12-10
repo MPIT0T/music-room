@@ -5,10 +5,7 @@ import 'package:music_room/core/app_storage.dart';
 /// browser storage (encrypted on secure pages, plain over http: see app_storage_web),
 /// readable by an XSS like anything in the page.
 class SessionStore {
-  SessionStore([FlutterSecureStorage? storage])
-    : _storage = storage ?? appStorage();
-
-  final FlutterSecureStorage _storage;
+  final FlutterSecureStorage _storage = appStorage();
 
   static const _access = 'access_token';
   static const _refresh = 'refresh_token';
@@ -20,7 +17,7 @@ class SessionStore {
 
   Future<bool> hasSession() async => await refreshToken() != null;
 
-  /// Stores a `session` object of the contract (login, OAuth, refresh).
+  /// Stores the session returned by the API (login, OAuth, refresh).
   Future<void> save(Map<String, dynamic> session) async {
     // Refresh token first: the server already rotated it, so if the app dies mid-save the new
     // one must be the one kept. The old one, replayed later, would look stolen and revoke us.

@@ -1,6 +1,6 @@
 // Email contents (text + HTML). User input is escaped so it cannot inject markup.
 
-export function escapeHtml(value) {
+function escapeHtml(value) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return String(value).replace(/[&<>"']/g, (c) => entities[c]);
 }

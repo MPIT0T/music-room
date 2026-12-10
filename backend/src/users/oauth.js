@@ -1,4 +1,4 @@
-// Google sign-in: finds, links or creates the account (contract, "Règles de liaison").
+// Google sign-in: finds, links or creates the account.
 // 1. Google account already linked: login
 // 2. Local account with the same email: linked, unless it has a password set by someone who
 //    proved owning the email (the user must log in with it and link from the profile).

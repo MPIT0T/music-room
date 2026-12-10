@@ -7,16 +7,14 @@ import 'package:music_room/ui/format.dart';
 /// Every device that signed in to my account. A device is a place where the music plays,
 /// and the unit I give the control of to my friends: the name tells them apart.
 class DevicesScreen extends StatefulWidget {
-  const DevicesScreen({super.key, this.devices});
-
-  final DevicesService? devices;
+  const DevicesScreen({super.key});
 
   @override
   State<DevicesScreen> createState() => _DevicesScreenState();
 }
 
 class _DevicesScreenState extends State<DevicesScreen> {
-  DevicesService get _devices => widget.devices ?? devicesService;
+  final _devices = devicesService;
 
   List<Device>? _list;
   String? _error;

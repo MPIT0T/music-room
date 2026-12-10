@@ -11,34 +11,25 @@ Future<void> showPlayDeviceSheet(
   BuildContext context, {
   required String roomId,
   String? activeDeviceId,
-  DevicesService? devices,
 }) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
-  builder: (_) => _PlayDeviceSheet(
-    roomId: roomId,
-    activeDeviceId: activeDeviceId,
-    devices: devices,
-  ),
+  builder: (_) =>
+      _PlayDeviceSheet(roomId: roomId, activeDeviceId: activeDeviceId),
 );
 
 class _PlayDeviceSheet extends StatefulWidget {
-  const _PlayDeviceSheet({
-    required this.roomId,
-    this.activeDeviceId,
-    this.devices,
-  });
+  const _PlayDeviceSheet({required this.roomId, this.activeDeviceId});
 
   final String roomId;
   final String? activeDeviceId;
-  final DevicesService? devices;
 
   @override
   State<_PlayDeviceSheet> createState() => _PlayDeviceSheetState();
 }
 
 class _PlayDeviceSheetState extends State<_PlayDeviceSheet> {
-  DevicesService get _devices => widget.devices ?? devicesService;
+  final _devices = devicesService;
 
   List<Device>? _list;
   String? _error;

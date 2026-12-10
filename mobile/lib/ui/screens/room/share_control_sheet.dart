@@ -16,36 +16,19 @@ Future<void> showShareControlSheet(
   BuildContext context, {
   required String deviceId,
   required VoidCallback onAddFriend,
-  DevicesService? devices,
-  FriendsService? friends,
-  Stream<RealtimeEvent>? events,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => _ShareControlSheet(
-    deviceId: deviceId,
-    onAddFriend: onAddFriend,
-    devices: devices,
-    friends: friends,
-    events: events,
-  ),
+  builder: (_) =>
+      _ShareControlSheet(deviceId: deviceId, onAddFriend: onAddFriend),
 );
 
 class _ShareControlSheet extends StatefulWidget {
-  const _ShareControlSheet({
-    required this.deviceId,
-    required this.onAddFriend,
-    this.devices,
-    this.friends,
-    this.events,
-  });
+  const _ShareControlSheet({required this.deviceId, required this.onAddFriend});
 
   final String deviceId;
   final VoidCallback onAddFriend;
-  final DevicesService? devices;
-  final FriendsService? friends;
-  final Stream<RealtimeEvent>? events;
 
   @override
   State<_ShareControlSheet> createState() => _ShareControlSheetState();
@@ -54,8 +37,8 @@ class _ShareControlSheet extends StatefulWidget {
 enum _Length { hour, day, forever, custom }
 
 class _ShareControlSheetState extends State<_ShareControlSheet> {
-  DevicesService get _devices => widget.devices ?? devicesService;
-  FriendsService get _friends => widget.friends ?? friendsService;
+  final _devices = devicesService;
+  final _friends = friendsService;
 
   late final StreamSubscription<RealtimeEvent> _eventsSub;
   String? _deviceName;
@@ -71,7 +54,7 @@ class _ShareControlSheetState extends State<_ShareControlSheet> {
     super.initState();
     _load();
     // A grant or a removal, from here or from the friend's side: the switches follow
-    _eventsSub = (widget.events ?? realtimeService.events)
+    _eventsSub = realtimeService.events
         .where(
           (e) => e.event == 'delegations.changed' || e.event == 'reconnected',
         )

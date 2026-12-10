@@ -10,28 +10,26 @@ import 'package:music_room/ui/theme/tokens.dart';
 Future<bool> showRoomSettingsSheet(
   BuildContext context, {
   required Room room,
-  RoomService? service,
 }) async =>
     await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _RoomSettingsSheet(room: room, service: service),
+      builder: (_) => _RoomSettingsSheet(room: room),
     ) ??
     false;
 
 class _RoomSettingsSheet extends StatefulWidget {
-  const _RoomSettingsSheet({required this.room, this.service});
+  const _RoomSettingsSheet({required this.room});
 
   final Room room;
-  final RoomService? service;
 
   @override
   State<_RoomSettingsSheet> createState() => _RoomSettingsSheetState();
 }
 
 class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
-  RoomService get _service => widget.service ?? roomService;
+  final _service = roomService;
   Room get _room => widget.room;
 
   late final _name = TextEditingController(text: _room.name);

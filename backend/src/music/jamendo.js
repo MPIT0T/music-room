@@ -4,10 +4,11 @@ import { HttpProblem } from '../errors.js';
 import { decodeHtmlEntities } from '../validation.js';
 
 const BASE_URL = 'https://api.jamendo.com/v3.0';
+const TIMEOUT_MS = 5000;
 
 // Jamendo HTML-escapes names ("Rock &amp; Roll"): decoded here so the database and every client
 // get the real text. URLs are left untouched.
-export function toTrack(t) {
+function toTrack(t) {
   return {
     provider: 'jamendo',
     providerTrackId: String(t.id),
@@ -20,14 +21,10 @@ export function toTrack(t) {
 
 export class JamendoClient {
   #clientId;
-  #fetch;
-  #timeoutMs;
   #log;
 
-  constructor({ clientId, fetch = globalThis.fetch, timeoutMs = 5000, log } = {}) {
+  constructor({ clientId, log }) {
     this.#clientId = clientId;
-    this.#fetch = fetch;
-    this.#timeoutMs = timeoutMs;
     this.#log = log;
   }
 
@@ -72,8 +69,8 @@ export class JamendoClient {
     const query = new URLSearchParams({ client_id: this.#clientId, format: 'json', ...params });
     let body;
     try {
-      const res = await this.#fetch(`${BASE_URL}${path}?${query}`, {
-        signal: AbortSignal.timeout(this.#timeoutMs),
+      const res = await fetch(`${BASE_URL}${path}?${query}`, {
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       body = await res.json();

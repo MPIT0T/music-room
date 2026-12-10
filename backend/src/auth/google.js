@@ -7,8 +7,9 @@ const GOOGLE_JWKS_URL = new URL('https://www.googleapis.com/oauth2/v3/certs');
 const DISPLAY_NAME_MAX = 50;
 
 // Verifies Google ID tokens against Google's public keys. The audience must be one of our
-// client IDs: a token issued to another app is refused. jwks is injectable for offline tests.
-export function createGoogleVerifier({ audiences, jwks = createRemoteJWKSet(GOOGLE_JWKS_URL) }) {
+// client IDs: a token issued to another app is refused.
+export function createGoogleVerifier({ audiences }) {
+  const jwks = createRemoteJWKSet(GOOGLE_JWKS_URL);
   return {
     configured: audiences.length > 0,
 
@@ -33,7 +34,7 @@ export function createGoogleVerifier({ audiences, jwks = createRemoteJWKSet(GOOG
 }
 
 // True when Google's keys could not be fetched: a 503, not the client's fault
-export function isGoogleUnavailable(err) {
+function isGoogleUnavailable(err) {
   return !err.code || err.code === 'ERR_JWKS_TIMEOUT' || err.code === 'ERR_JOSE_GENERIC';
 }
 

@@ -17,7 +17,7 @@ typedef FriendRequests = ({
 });
 
 class FriendsService {
-  FriendsService({ApiClient? api}) : _api = api ?? ApiClient();
+  FriendsService({required this._api});
 
   final ApiClient _api;
 

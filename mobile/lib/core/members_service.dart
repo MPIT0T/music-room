@@ -13,7 +13,7 @@ class MembersFailure implements Exception {
 
 /// The people invited to a room. The owner is not in the list: they already have every right.
 class MembersService {
-  MembersService({ApiClient? api}) : _api = api ?? ApiClient();
+  MembersService({required this._api});
 
   final ApiClient _api;
 

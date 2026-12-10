@@ -1,6 +1,6 @@
 // Rooms and their members (database access)
 
-export function toRoom(row) {
+function toRoom(row) {
   return {
     id: row.id,
     ownerId: row.owner_id,

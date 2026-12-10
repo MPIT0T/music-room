@@ -14,7 +14,7 @@ class RoomFailure implements Exception {
 }
 
 class RoomService {
-  RoomService({ApiClient? api}) : _api = api ?? ApiClient();
+  RoomService({required this._api});
 
   final ApiClient _api;
   final _created = StreamController<void>.broadcast();

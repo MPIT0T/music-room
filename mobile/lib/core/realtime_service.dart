@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:music_room/auth/session_store.dart';
@@ -67,7 +65,7 @@ class RealtimeService {
 
     _socket = socket
       ..onConnect((_) => _onConnect())
-      ..onConnectError((err) => handleConnectError(err))
+      ..onConnectError((err) => _handleConnectError(err))
       ..onDisconnect(_onDisconnect)
       ..connect();
   }
@@ -105,8 +103,7 @@ class RealtimeService {
   }
 
   /// A refused handshake makes the library give up: it never retries by itself.
-  @visibleForTesting
-  Future<void> handleConnectError(dynamic err) async {
+  Future<void> _handleConnectError(dynamic err) async {
     if (err is! Map || err['message'] != 'unauthorized') return;
     if (_retried) {
       // Even the refreshed token was refused: wait instead of looping on the server

@@ -4,15 +4,6 @@ Ce document recense les attaques réalistes contre Music Room. Pour chaque risqu
 
 Périmètre : l'API (`backend/`), les sockets temps réel, l'app Flutter (`mobile/`) et le déploiement Docker (`infra/`).
 
-Deux scripts rejouent les attaques principales contre un serveur lancé (`make dev`) :
-
-```sh
-node docs/demos/brute-force.mjs                                  # 401 x5 puis 429
-EMAIL=<compte de test> PASSWORD=<son mot de passe> node docs/demos/refresh-reuse.mjs
-```
-
-`API_URL=http://<hôte>:3000` cible un autre serveur. Les deux scripts n'utilisent que Node 22, sans dépendance.
-
 ## Vue d'ensemble
 
 | # | Menace | Protection principale | Reste |
@@ -21,7 +12,7 @@ EMAIL=<compte de test> PASSWORD=<son mot de passe> node docs/demos/refresh-reuse
 | 2 | Vol de session | Refresh token à usage unique, réutilisation détectée | Jeton d'accès valide 15 min |
 | 3 | Énumération des comptes | Mêmes réponses que le compte existe ou non | Un identifiant connu se vérifie |
 | 4 | IDOR (accès aux données d'autrui) | Droits vérifiés à chaque requête, identifiants UUIDv7 | Abonnés d'une room devenue privée |
-| 5 | Injection | Requêtes SQL paramétrées, règle ESLint, texte nettoyé | — |
+| 5 | Injection | Requêtes SQL paramétrées, texte nettoyé | — |
 | 6 | Payloads trop gros | Limite Fastify 1 Mio, longueurs max zod | Limites par défaut, non réglées |
 | 7 | Spam | Limites sur recherche, amis, plan | Rooms, votes, sockets : #76, #77 |
 | 8 | Fuite par les logs | Rédaction des jetons et mots de passe | — |
@@ -41,8 +32,6 @@ Les risques assumés (HTTP sans TLS, GPS falsifiable, jeton valide après décon
 - Hachage argon2id (19 Mio, 2 passes, `backend/src/auth/passwords.js`) : chaque essai coûte cher même hors limite.
 - Les clés Redis sont des hachés SHA-256 : ni email ni IP en clair dans Redis.
 - Mêmes limites sur le mot de passe actuel demandé pour le changer ou lier Google : 5 essais / 15 min par utilisateur (`backend/src/auth/current-password.js`).
-
-**Démo.** `node docs/demos/brute-force.mjs` : 5 réponses `401 invalid_credentials`, puis `429 rate_limited, retry after 900 s`. L'email utilisé n'existe pas : aucun vrai compte n'est bloqué.
 
 **Ce qui reste.**
 - **Si Redis est indisponible, le limiteur laisse passer** (`backend/src/security/rate-limit.js`). Choix assumé : une panne de cache ne doit pas bloquer tout le monde. Argon2 continue de ralentir les essais pendant la panne.
@@ -64,21 +53,11 @@ Les risques assumés (HTTP sans TLS, GPS falsifiable, jeton valide après décon
 - Changement de mot de passe : révoque toutes les autres sessions. Réinitialisation par email : révoque toutes les sessions.
 - Mobile : jetons dans `flutter_secure_storage` (Keystore sur Android, `mobile/lib/auth/session_store.dart`).
 
-**Démo.** `EMAIL=… PASSWORD=… node docs/demos/refresh-reuse.mjs` :
-
-```text
-Victim signs in: 200 ok
-Victim refreshes, gets a new token: 200 ok
-Attacker replays the old token at once: 409 refresh_conflict
-Attacker replays the old token again: 401 refresh_token_reused
-Victim's current token: 401 invalid_refresh_token
-```
-
 **Ce qui reste.**
 - Le jeton d'accès volé reste valable jusqu'à son expiration (15 min au plus), voir les risques assumés.
 - Si le voleur rafraîchit **avant** la victime, c'est lui qui garde la session jusqu'à ce que la victime rafraîchisse à son tour. La réutilisation est alors détectée et la session coupée pour les deux.
 - La détection ne révoque que l'appareil concerné, pas les autres sessions du compte.
-- Sur le web servi en HTTP depuis une autre machine (`make share`), les jetons sont dans le `localStorage` en clair (`mobile/lib/core/app_storage_web.dart`). Un script injecté dans la page pourrait les lire.
+- Sur le web servi en HTTP depuis une autre machine, les jetons sont dans le `localStorage` en clair (`mobile/lib/core/app_storage_web.dart`). Un script injecté dans la page pourrait les lire.
 
 ## 3. Énumération des comptes
 
@@ -133,7 +112,6 @@ La recherche d'utilisateurs (`GET /v1/users/search`) cherche par début de nom a
 **Protection.**
 - **SQL** :
   - toutes les requêtes passent des valeurs par `?` (mysql2), jamais par concaténation ;
-  - une règle ESLint fait échouer la CI si une requête contient `${}` ou `+` (`backend/eslint.config.js`) ;
   - `multipleStatements` n'est activé que pour les migrations ;
   - les messages d'erreur SQL ne sont jamais renvoyés au client.
 - **Texte saisi** : `safeText` (`backend/src/validation.js`) normalise en NFC, coupe les espaces et refuse :
@@ -192,7 +170,7 @@ Ces risques sont connus et acceptés pour ce projet. Pour chacun : pourquoi, et 
 
 ### HTTP sans TLS
 
-L'API écoute en HTTP sur le port 3000, sans reverse proxy ni certificat (`infra/compose.prod.yml`). Sur un réseau partagé, un attaquant peut lire et modifier le trafic, jetons compris.
+L'API écoute en HTTP sur le port 3000, sans reverse proxy ni certificat (`infra/compose.yml`). Sur un réseau partagé, un attaquant peut lire et modifier le trafic, jetons compris.
 
 **Pourquoi.** Le projet tourne sur le réseau de l'école et sur `localhost`, sans nom de domaine pour obtenir un certificat. L'app Android en release refuse le HTTP en clair : le build de debug l'autorise pour les tests.
 
@@ -216,15 +194,15 @@ La déconnexion révoque le refresh token, mais le jeton d'accès déjà émis r
 
 ### Swagger public
 
-La documentation interactive `/docs` est exposée, y compris en production (`backend/src/utils/docs.js`). Elle décrit toutes les routes et leurs schémas.
+La documentation interactive `/docs` est exposée à tous (`backend/src/utils/docs.js`). Elle décrit toutes les routes et leurs schémas.
 
-**Pourquoi.** Le sujet demande une API documentée, et les correcteurs l'utilisent. La documentation ne donne aucun accès : toutes les routes protégées exigent un jeton. Le terrain de jeu `/dev`, qui crée des jetons sans mot de passe, n'existe qu'en développement.
+**Pourquoi.** Le sujet demande une API documentée, et les correcteurs l'utilisent. La documentation ne donne aucun accès : toutes les routes protégées exigent un jeton.
 
 **Pour aller plus loin.** Servir `/docs` seulement en développement, ou derrière une authentification.
 
 ### Autres points connus
 
-- Redis n'a pas de mot de passe. Il n'est joignable que par le réseau Docker interne en production, et seulement sur `127.0.0.1` en développement.
+- Redis n'a pas de mot de passe. Il n'est joignable que par le réseau Docker interne.
 - Pas d'en-têtes de sécurité HTTP globaux (helmet) : l'API ne sert que du JSON, et les seules pages HTML (celles des emails) ont leurs propres en-têtes.
 - La connexion Google (`POST /v1/sessions/oauth`), la vérification d'email et la confirmation de réinitialisation n'ont pas de limite de débit. Elles exigent un jeton Google signé ou un jeton de 256 bits : impossibles à deviner.
 

@@ -12,7 +12,7 @@ class ProfileFailure implements Exception {
 }
 
 class ProfileService {
-  ProfileService({ApiClient? api}) : _api = api ?? ApiClient();
+  ProfileService({required this._api});
 
   final ApiClient _api;
 

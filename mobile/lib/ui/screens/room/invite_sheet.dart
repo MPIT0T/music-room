@@ -11,44 +11,26 @@ import 'package:music_room/ui/theme/tokens.dart';
 /// Lets the owner invite people to the room and remove them. Anyone can be invited, friend
 /// or not: the friends are suggested, the others are found by name. The invited people see
 /// a private room, and vote when the room is limited to the invited.
-Future<void> showInviteSheet(
-  BuildContext context, {
-  required String roomId,
-  MembersService? members,
-  FriendsService? friends,
-  Stream<RealtimeEvent>? events,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (_) => _InviteSheet(
-    roomId: roomId,
-    members: members,
-    friends: friends,
-    events: events,
-  ),
-);
+Future<void> showInviteSheet(BuildContext context, {required String roomId}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _InviteSheet(roomId: roomId),
+    );
 
 class _InviteSheet extends StatefulWidget {
-  const _InviteSheet({
-    required this.roomId,
-    this.members,
-    this.friends,
-    this.events,
-  });
+  const _InviteSheet({required this.roomId});
 
   final String roomId;
-  final MembersService? members;
-  final FriendsService? friends;
-  final Stream<RealtimeEvent>? events;
 
   @override
   State<_InviteSheet> createState() => _InviteSheetState();
 }
 
 class _InviteSheetState extends State<_InviteSheet> {
-  MembersService get _members => widget.members ?? membersService;
-  FriendsService get _friends => widget.friends ?? friendsService;
+  final _members = membersService;
+  final _friends = friendsService;
 
   late final StreamSubscription<RealtimeEvent> _eventsSub;
   final _query = TextEditingController();
@@ -68,7 +50,7 @@ class _InviteSheetState extends State<_InviteSheet> {
     super.initState();
     _load();
     // An invitation or a removal, from here or from another device of mine
-    _eventsSub = (widget.events ?? realtimeService.events)
+    _eventsSub = realtimeService.events
         .where(
           (e) =>
               (e.event == 'room.changed' && e.roomId == widget.roomId) ||

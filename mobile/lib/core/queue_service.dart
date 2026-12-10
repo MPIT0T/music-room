@@ -13,7 +13,7 @@ class QueueFailure implements Exception {
 }
 
 class QueueService {
-  QueueService({ApiClient? api}) : _api = api ?? ApiClient();
+  QueueService({required this._api});
 
   final ApiClient _api;
 

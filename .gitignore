@@ -2,7 +2,5 @@
 .env.*
 !.env.example
 node_modules/
-dist/
 .idea/
 *.log
-load/.data.json

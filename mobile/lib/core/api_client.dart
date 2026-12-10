@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:music_room/auth/session_store.dart';
-import 'package:music_room/core/config.dart';
 import 'package:music_room/core/server_settings.dart';
 
 /// An API error, reduced to what the app acts on: the problem+json `code`.
@@ -27,24 +26,16 @@ class ApiResponse {
 
 class ApiClient {
   ApiClient({
-    http.Client? httpClient,
-    String? baseUrl,
-    ServerSettings? server,
-    SessionStore? store,
-    Future<String?> Function()? userAgent,
-  }) : _http = httpClient ?? http.Client(),
-       // Read on every request: the address can be changed in the app at any time
-       _baseUrlOf = baseUrl != null
-           ? (() => baseUrl)
-           : (() => server?.baseUrl ?? AppConfig.apiBaseUrl),
-       _store = store ?? SessionStore(),
-       _userAgent = userAgent?.call();
+    required this._server,
+    required this._store,
+    required this._userAgent,
+  });
 
-  final http.Client _http;
-  final String Function() _baseUrlOf;
+  final http.Client _http = http.Client();
+  final ServerSettings _server;
   final SessionStore _store;
   // Computed once (device info is a platform call), awaited by every request
-  final Future<String?>? _userAgent;
+  final Future<String?> _userAgent;
 
   /// Called when the session cannot be refreshed any more: the app goes back to /welcome.
   void Function()? onSessionExpired;
@@ -53,7 +44,8 @@ class ApiClient {
 
   static const _timeout = Duration(seconds: 15);
 
-  String get _baseUrl => _baseUrlOf();
+  // Read on every request: the address can be changed in the app at any time
+  String get _baseUrl => _server.baseUrl;
 
   Future<ApiResponse> get(String path, {bool auth = true}) =>
       send('GET', path, auth: auth);
@@ -118,7 +110,7 @@ class ApiClient {
 
   Future<bool> refreshSession() => _refreshOnce();
 
-  // Single flight (contract): requests failing together wait for the same refresh,
+  // Single flight: requests failing together wait for the same refresh,
   // otherwise the second refresh would replay a token the first one already rotated
   Future<bool> _refreshOnce() =>
       _refreshing ??= _refresh().whenComplete(() => _refreshing = null);

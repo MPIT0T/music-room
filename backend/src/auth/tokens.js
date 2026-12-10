@@ -9,9 +9,9 @@ export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const MIN_SECRET_LENGTH = 32;
 const MAX_TOKEN_LENGTH = 4096;
 
-export class InvalidTokenError extends Error {}
+class InvalidTokenError extends Error {}
 
-export function createTokenService(secret = process.env.JWT_SECRET) {
+export function createTokenService(secret) {
   if (typeof secret !== 'string' || secret.length < MIN_SECRET_LENGTH) {
     throw new Error(
       `JWT_SECRET must be at least ${MIN_SECRET_LENGTH} characters (generate one with: openssl rand -hex 32)`,

@@ -9,17 +9,14 @@ import 'package:music_room/friends/friends_service.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 
 class FriendsScreen extends StatefulWidget {
-  // The service can be swapped in tests; the app uses the shared one
-  const FriendsScreen({super.key, this.service});
-
-  final FriendsService? service;
+  const FriendsScreen({super.key});
 
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
 }
 
 class _FriendsScreenState extends State<FriendsScreen> {
-  FriendsService get _service => widget.service ?? friendsService;
+  final _service = friendsService;
 
   List<UserSummary> _friends = [];
   List<FriendRequest> _incoming = [];

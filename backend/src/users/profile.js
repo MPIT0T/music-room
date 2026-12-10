@@ -2,7 +2,7 @@
 // friends = accepted friends only, private = the owner only.
 import { areFriends } from '../friends/repo.js';
 
-export async function genresOf(db, userId) {
+async function genresOf(db, userId) {
   const [rows] = await db.query(
     `SELECT g.id, g.name FROM user_genres ug JOIN genres g ON g.id = ug.genre_id
      WHERE ug.user_id = ? ORDER BY g.name`,

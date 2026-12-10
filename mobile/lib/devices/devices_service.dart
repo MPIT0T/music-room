@@ -12,7 +12,7 @@ class DevicesFailure implements Exception {
 }
 
 class DevicesService {
-  DevicesService({ApiClient? api}) : _api = api ?? ApiClient();
+  DevicesService({required this._api});
 
   final ApiClient _api;
 
