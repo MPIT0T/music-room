@@ -63,8 +63,8 @@ export default async function sessionsRoutes(app) {
     summary: 'Log in with email and password',
     description:
       'Unknown email, wrong password and Google-only account give the same 401, in the same time. ' +
-      'email_not_verified only comes after a correct password. Failures are limited per IP + email ' +
-      'and per IP, checked before the password.',
+      'email_not_verified only comes after a correct password. Failures are limited per IP + email, ' +
+      'per IP and per email whatever the IP, checked before the password.',
     body: loginBody,
     response: { 200: sessionSchema, 401: problemSchema, 403: problemSchema, 429: problemSchema },
   };
@@ -73,18 +73,20 @@ export default async function sessionsRoutes(app) {
   // A successful login gives its attempts back: only failures count in the end.
   app.post('/v1/sessions', { schema: loginSchema }, async (request) => {
     const { email, password, device, deviceId } = request.body;
-    const { login, loginIp } = app.limits;
+    const { login, loginIp, loginEmail } = app.limits;
     const pair = `${request.ip}|${email}`;
 
     const counts = await Promise.all([
       app.rateLimiter.consume(login, pair),
       app.rateLimiter.consume(loginIp, request.ip),
+      app.rateLimiter.consume(loginEmail, email),
     ]);
     const blocked = counts.filter((count) => !count.allowed);
     if (blocked.length > 0) {
       await Promise.all([
         app.rateLimiter.refund(login, pair),
         app.rateLimiter.refund(loginIp, request.ip),
+        app.rateLimiter.refund(loginEmail, email),
       ]);
       throw tooManyRequests(Math.max(...blocked.map((count) => count.retryAfter)));
     }
@@ -96,6 +98,7 @@ export default async function sessionsRoutes(app) {
     await Promise.all([
       app.rateLimiter.reset(login, pair),
       app.rateLimiter.refund(loginIp, request.ip),
+      app.rateLimiter.reset(loginEmail, email),
     ]);
     if (!user.email_verified_at) throw new HttpProblem(403, 'email_not_verified');
 

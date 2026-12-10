@@ -372,30 +372,6 @@ Corps : uniquement les champs à modifier. `null` efface un champ facultatif.
 | 400 | `validation_failed` | champ hors contraintes, champ inconnu |
 | 400 | `unknown_genre` | un id de `genreIds` n'existe pas |
 
-### `DELETE /v1/me` : supprimer mon compte
-
-L'access token seul ne suffit pas : on redemande une preuve d'identité, pour qu'un token volé ne permette pas de supprimer le compte.
-
-```json
-{ "password": "correct horse battery" }
-```
-
-ou, pour un compte sans mot de passe :
-
-```json
-{ "provider": "google", "idToken": "eyJhbGciOiJSUzI1NiIs..." }
-```
-
-**Réponse `204`.** Le compte et toutes ses données (sessions, appareils et leurs délégations, liaisons Google, amis, genres, votes) sont supprimés, ainsi que **les rooms qu'il possède** (exigence ACC-10, pas de transfert de propriété). Tous les sockets de l'utilisateur sont fermés.
-
-> **Dépendance schéma** : la clé étrangère `fk_rooms_owner` (`rooms.owner_id`) n'a pas de `ON DELETE` ; tant qu'elle n'est pas en `ON DELETE CASCADE` (demandé à Mathis), la suppression d'un utilisateur qui possède une room échoue. Cette route ne sera livrée qu'après cette migration.
-
-| Status | `code` | Quand |
-|---|---|---|
-| 401 | `invalid_credentials` | mauvais mot de passe |
-| 401 | `invalid_oauth_token` | ID token invalide, ou d'un autre compte Google que celui lié |
-| 429 | `rate_limited` | 5 échecs / 15 min par utilisateur |
-
 ### `PUT /v1/me/password` : changer de mot de passe
 
 ```json
@@ -488,17 +464,18 @@ Un appareil = une session (voir « Tokens »). Routes protégées par `Authoriza
   "signedIn": true,
   "lastSeenAt": "2026-10-08T14:03:00.000Z",
   "createdAt": "2026-10-01T09:12:00.000Z",
+  "online": true,
   "current": true
 }
 ```
 
-`current` vaut `true` pour l'appareil qui fait la requête (claim `did` de l'access token). `signedIn` vaut `false` après une déconnexion (`DELETE /v1/sessions/current`) : l'appareil reste listé tant que sa ligne existe. Les dates sont en UTC (ISO 8601).
+`current` vaut `true` pour l'appareil qui fait la requête (claim `did` de l'access token). `online` vaut `true` quand l'appareil a un socket ouvert. `signedIn` vaut `false` après une déconnexion (`DELETE /v1/sessions/current` ou `DELETE /v1/devices/:id`) : l'appareil reste listé, avec ses délégations. Les dates sont en UTC (ISO 8601).
 
-### `GET /v1/me/devices`
+### `GET /v1/devices`
 
 **Réponse `200`** : `{ "devices": [ ...objets device ] }`, du plus récemment vu au plus ancien.
 
-### `PATCH /v1/me/devices/:id` : renommer
+### `PATCH /v1/devices/:id` : renommer
 
 ```json
 { "name": "Téléphone perso" }
@@ -509,15 +486,15 @@ Un appareil = une session (voir « Tokens »). Routes protégées par `Authoriza
 | Status | `code` | Quand |
 |---|---|---|
 | 400 | `validation_failed` | `name` vide ou > 100 caractères |
-| 404 | `device_not_found` | appareil inconnu **ou appartenant à un autre utilisateur** (même réponse, pour ne pas révéler les ids des autres) |
+| 404 | `not_found` | appareil inconnu **ou appartenant à un autre utilisateur** (même réponse, pour ne pas révéler les ids des autres) |
 
-### `DELETE /v1/me/devices/:id` : déconnecter un appareil
+### `DELETE /v1/devices/:id` : déconnecter un appareil
 
-**Réponse `204`.** La ligne `devices` est **supprimée**, avec ses délégations de contrôle (`control_delegations`, en cascade), et ses sockets sont fermés. C'est la seule route qui supprime un appareil. Sur l'appareil courant, l'app supprime ensuite ses tokens.
+Pour un téléphone perdu ou volé, depuis un autre appareil. **Réponse `204`.** Le refresh token de l'appareil est effacé (il ne peut plus renouveler sa session) et ses sockets sont fermés tout de suite. Son access token reste valable jusqu'à son expiration (15 min au plus). La ligne `devices` est gardée, avec ses délégations : l'appareil passe en `signedIn: false`. Sur l'appareil courant, c'est l'équivalent de `DELETE /v1/sessions/current`.
 
 | Status | `code` | Quand |
 |---|---|---|
-| 404 | `device_not_found` | même règle que ci-dessus |
+| 404 | `not_found` | même règle que ci-dessus |
 
 ---
 
@@ -575,7 +552,7 @@ io(APP_BASE_URL, { auth: { token: accessToken } });
 | token valide | connexion acceptée ; `socket.data.userId` = `sub`, `socket.data.deviceId` = `did` |
 | token absent, invalide ou expiré | événement `connect_error` avec `err.message === "unauthorized"` |
 
-En cas de `connect_error: unauthorized`, l'app fait un refresh puis se reconnecte avec le nouveau token. Le token n'est vérifié qu'au handshake : une connexion déjà ouverte n'est pas coupée quand l'access token expire, mais elle l'est à la déconnexion (`DELETE /v1/sessions/current`, `DELETE /v1/me/devices/:id`), au changement ou à la réinitialisation du mot de passe, et à la suppression du compte.
+En cas de `connect_error: unauthorized`, l'app fait un refresh puis se reconnecte avec le nouveau token. Le token n'est vérifié qu'au handshake : une connexion déjà ouverte n'est pas coupée quand l'access token expire, mais elle l'est à la déconnexion (`DELETE /v1/sessions/current`, `DELETE /v1/devices/:id`), et au changement ou à la réinitialisation du mot de passe.
 
 **Limite connue** : le handshake ne vérifie que l'access token. Un client qui le détient encore peut se reconnecter après une coupure, jusqu'à son expiration (≤ 15 min), comme il peut encore appeler l'API pendant ce délai. Ce délai borne l'exposition ; le refresh, lui, est révoqué immédiatement.
 
@@ -594,13 +571,12 @@ En cas de `connect_error: unauthorized`, l'app fait un refresh puis se reconnect
 | POST | `/v1/password-resets/confirm` | non | 204 |
 | GET | `/v1/me` | Bearer | 200 `me` |
 | PATCH | `/v1/me` | Bearer | 200 `me` |
-| DELETE | `/v1/me` | Bearer + preuve | 204 |
 | PUT | `/v1/me/password` | Bearer | 204 |
 | PUT | `/v1/me/oauth/google` | Bearer | 200 `me` |
 | DELETE | `/v1/me/oauth/google` | Bearer | 200 `me` |
 | PUT | `/v1/me/subscription` | Bearer | 204 |
-| GET | `/v1/me/devices` | Bearer | 200 |
-| PATCH | `/v1/me/devices/:id` | Bearer | 200 `device` |
-| DELETE | `/v1/me/devices/:id` | Bearer | 204 |
+| GET | `/v1/devices` | Bearer | 200 |
+| PATCH | `/v1/devices/:id` | Bearer | 200 `device` |
+| DELETE | `/v1/devices/:id` | Bearer | 204 |
 | GET | `/v1/genres` | Bearer | 200 |
 | GET | `/v1/users/:id` | Bearer | 200 profil |
