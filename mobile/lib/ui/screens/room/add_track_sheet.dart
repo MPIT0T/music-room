@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:music_room/core/queue_service.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/queue_item.dart';

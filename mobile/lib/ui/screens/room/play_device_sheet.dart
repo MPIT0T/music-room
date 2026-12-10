@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/device.dart';
 import 'package:music_room/devices/devices_service.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppAvatar extends StatelessWidget {
   const AppAvatar({super.key, required this.label});

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:music_room/auth/auth_service.dart';
 import 'package:music_room/auth/google_sign_in_button.dart';
