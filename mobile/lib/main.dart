@@ -1,6 +1,6 @@
 import 'package:music_room/core/services.dart';
 import 'package:music_room/ui/theme/app_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:music_room/app/router.dart';
 
 Future<void> main() async {

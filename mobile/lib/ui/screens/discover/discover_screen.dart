@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:music_room/core/beacon_scanner.dart';
 import 'package:music_room/core/realtime_service.dart';
@@ -197,8 +197,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     ];
   }
 
-  Widget _card(Room room) => AppRoomCard(
-    room: room,
-    onTap: () => context.push('/rooms/${room.id}'),
-  );
+  Widget _card(Room room) =>
+      AppRoomCard(room: room, onTap: () => context.push('/rooms/${room.id}'));
 }

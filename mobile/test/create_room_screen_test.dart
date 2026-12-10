@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:music_room/data/models/profile.dart';
@@ -59,9 +59,7 @@ void main() {
     expect(find.text('Radius (meters)'), findsOneWidget);
   });
 
-  testWidgets('a free account cannot pick the premium options', (
-    tester,
-  ) async {
+  testWidgets('a free account cannot pick the premium options', (tester) async {
     await open(tester, Plan.free);
 
     expect(find.text('Private · Premium'), findsOneWidget);

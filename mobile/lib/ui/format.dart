@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 3:07 for a track, 1:03:07 past one hour.
 String formatDuration(Duration d) {
