@@ -1,15 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_room/core/rooms_service.dart';
+import 'package:music_room/data/models/profile.dart';
 import 'package:music_room/data/models/room.dart';
+import 'package:music_room/profile/profile_service.dart';
 import 'package:music_room/ui/screens/room/room_settings_sheet.dart';
 
-Room room({String policy = 'everyone', String? description}) => Room(
+Room room({
+  String policy = 'everyone',
+  String visibility = 'public',
+  String? description,
+}) => Room(
   id: 'r1',
   ownerId: 'me',
   name: 'Electro night',
   description: description,
-  visibility: 'public',
+  visibility: visibility,
   accessPolicy: policy,
   version: 4,
   createdAt: DateTime.utc(2026, 12),
@@ -35,6 +41,24 @@ class FakeRoomService implements RoomService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class FakeProfileService implements ProfileService {
+  FakeProfileService(this.plan);
+
+  final Plan plan;
+
+  @override
+  Future<Me> me() async => Me(
+    id: 'me',
+    plan: plan,
+    providers: const [],
+    displayName: 'Alice',
+    genres: const [],
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late FakeRoomService service;
   bool? result;
@@ -44,7 +68,11 @@ void main() {
     result = null;
   });
 
-  Future<void> open(WidgetTester tester, Room r) async {
+  Future<void> open(
+    WidgetTester tester,
+    Room r, {
+    Plan plan = Plan.premium,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -54,6 +82,7 @@ void main() {
                 context,
                 room: r,
                 service: service,
+                profile: FakeProfileService(plan),
               ),
               child: const Text('open'),
             ),
@@ -131,6 +160,38 @@ void main() {
 
     expect(find.textContaining('premium account'), findsOneWidget);
     expect(find.text('Room settings'), findsOneWidget);
+  });
+
+  testWidgets('a free owner cannot pick private or invited', (tester) async {
+    await open(tester, room(), plan: Plan.free);
+
+    expect(find.textContaining('need premium'), findsOneWidget);
+    await tester.tap(find.text('Private'));
+    await tester.tap(find.text('Invited vote'));
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Chill');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(service.updates.single, {'name': 'Chill'}); // the rest is allowed
+  });
+
+  testWidgets('back on free, a private room can still be made public', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      room(visibility: 'private', policy: 'invited'),
+      plan: Plan.free,
+    );
+
+    expect(find.textContaining('need premium'), findsNothing);
+    await tester.tap(find.text('Public'));
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(service.updates.single, {'visibility': 'public'});
   });
 
   testWidgets('a place and time room keeps its rules and shows no policy', (

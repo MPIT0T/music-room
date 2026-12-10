@@ -74,8 +74,9 @@ export default async function roomTracksRoutes(app) {
     tags: ['rooms'],
     summary: 'Get the playing track and the vote queue of a room',
     description:
-      'Anyone who can see the room. The queue is sorted by votes (most first), then by ' +
-      'proposal date (oldest first). `myVote` tells whether the caller voted for an item. ' +
+      'Anyone who can see the room. The queue is sorted by votes (most first); ties go to the ' +
+      'item that reached that count first (latest vote), then to the oldest proposal. ' +
+      '`myVote` tells whether the caller voted for an item. ' +
       'A private room answers 404 to anyone who is neither owner nor member.',
     security: [{ bearerAuth: [] }],
     params: roomParams,

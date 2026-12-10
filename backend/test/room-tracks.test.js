@@ -220,7 +220,7 @@ test('a playing track cannot be proposed again, a played one can', async () => {
   assert.notEqual(again.json().id, id);
 });
 
-test('the queue is sorted by votes, then by proposal date', async () => {
+test('the queue is sorted by votes; without votes, by proposal date', async () => {
   const room = await createRoom(users.owner, { name: 'Order' });
   const [, b, c] = await fill(room, 'a', 'b', 'c', 'd');
 
@@ -239,6 +239,33 @@ test('the queue is sorted by votes, then by proposal date', async () => {
       [0, false],
     ],
   );
+});
+
+test('a tie goes to the item that reached that count first, in the list and in skip', async () => {
+  const room = await createRoom(users.owner, { name: 'Ties' });
+  const [a, b] = await fill(room, 'a', 'b');
+  // Votes are dated to the millisecond: kept apart so that they never share a date
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  await vote(users.guest, room.id, b);
+  await tick();
+  await vote(users.other, room.id, a);
+  assert.deepEqual(await queueTitles(users.owner, room.id), ['b', 'a']);
+
+  // a reaches 2 votes before b
+  await tick();
+  await vote(users.guest, room.id, a);
+  await tick();
+  await vote(users.other, room.id, b);
+  assert.deepEqual(await queueTitles(users.owner, room.id), ['a', 'b']);
+
+  // Voting again later counts from the new vote
+  await unvote(users.guest, room.id, a);
+  await tick();
+  await vote(users.guest, room.id, a);
+  assert.deepEqual(await queueTitles(users.owner, room.id), ['b', 'a']);
+
+  assert.equal((await skip(users.owner, room.id)).json().playing.id, b);
 });
 
 test('voting is idempotent: 204 twice, one vote, one event', async () => {
