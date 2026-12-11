@@ -1,22 +1,47 @@
 // Shared validation of user input (zod)
 import { z } from 'zod';
 
-// Control characters and text-direction overrides (they can hide or reverse part of a name)
-const INVISIBLE = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+// Control characters, text-direction overrides (they can hide or reverse part of a name)
+// and zero-width characters with no use in a name (U+200B space, U+2060-2064, U+FEFF).
+// The joiners U+200C/U+200D stay: emoji sequences and some scripts need them.
+const INVISIBLE = /[\p{Cc}\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u;
+// What is left once format characters, separators and combining marks are removed:
+// a name made only of joiners or marks would show as blank
+const NOT_VISIBLE = /[\p{Cf}\p{Z}\p{M}]/gu;
 
 // Text typed by a user and shown to others: trimmed, NFC, no invisible characters.
 // multiline lets newlines through (bio).
 export function safeText({ min = 0, max, multiline = false }) {
-  return z
-    .string()
-    .normalize('NFC')
-    .trim()
-    .min(min)
-    .max(max)
-    .refine((value) => !INVISIBLE.test(multiline ? value.replaceAll('\n', '') : value), {
-      message: 'must not contain control or text-direction characters',
-    });
+  return (
+    z
+      .string()
+      .normalize('NFC')
+      .trim()
+      .min(min)
+      .max(max)
+      .refine((value) => !INVISIBLE.test(multiline ? value.replaceAll('\n', '') : value), {
+        message: 'must not contain control, text-direction or zero-width characters',
+      })
+      // empty is left to min(), so an empty name gets a single error
+      .refine((value) => min === 0 || value === '' || value.replace(NOT_VISIBLE, '').length > 0, {
+        message: 'must contain a visible character',
+      })
+  );
 }
+
+// A date sent by a client (room window, delegation end). Bounded: MariaDB DATETIME stores
+// years 1000-9999 and the driver mangles some others (year 1 came back as 2001, year 30 as
+// an invalid date that then broke every room list). No real event is outside 2000-2100.
+const MIN_DATE = new Date('2000-01-01T00:00:00Z');
+const MAX_DATE = new Date('2100-01-01T00:00:00Z');
+export const inputDate = z
+  .codec(z.iso.datetime({ offset: true }), z.date(), {
+    decode: (text) => new Date(text),
+    encode: (date) => date.toISOString(),
+  })
+  .refine((date) => date >= MIN_DATE && date < MAX_DATE, {
+    message: 'must be between 2000-01-01 and 2100-01-01',
+  });
 
 // Length only, no composition rule (NIST SP 800-63B)
 export const passwordField = z.string().min(8).max(128);

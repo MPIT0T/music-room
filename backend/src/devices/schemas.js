@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { safeText } from '../validation.js';
+import { inputDate, safeText } from '../validation.js';
 
 const isoDate = z.codec(z.iso.datetime({ offset: true }), z.date(), {
   decode: (text) => new Date(text),
@@ -34,7 +34,7 @@ const userSummary = z.object({
 
 export const grantBody = z
   .object({
-    expiresAt: isoDate.nullish().describe('null or absent: until the owner removes it'),
+    expiresAt: inputDate.nullish().describe('null or absent: until the owner removes it'),
   })
   .nullish();
 

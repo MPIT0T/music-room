@@ -205,6 +205,12 @@ test('grant: friends only, never myself, never on a device that is not mine', as
     400,
     'expires_in_past',
   );
+  // year 10000 once UTC: past what the database stores, a 400 and not a 500
+  assertProblem(
+    await grant(as(users.owner), pc(), users.friend.id, { expiresAt: '9999-12-31T23:00:00-05:00' }),
+    400,
+    'validation_failed',
+  );
 });
 
 test('GET /v1/delegations: what I may control, expired ones left out', async () => {

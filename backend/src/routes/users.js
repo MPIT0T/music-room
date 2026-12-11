@@ -56,9 +56,29 @@ export default async function usersRoutes(app) {
         if (dbErrorProblem(err)?.code !== 'email_taken') throw err;
       }
 
+      // The email has an account. Not verified yet (confirmation lost, or a double tap):
+      // a new link, as resend would send, rather than "you already have an account" with no
+      // way in. Only the owner of the address reads either email, so nothing leaks.
+      let pending = null;
+      if (!token) {
+        pending = await withTransaction(app.db, async (conn) => {
+          const [[user]] = await conn.query(
+            'SELECT id, display_name FROM users WHERE email = ? AND email_verified_at IS NULL FOR UPDATE',
+            [email],
+          );
+          if (!user) return null;
+          return {
+            displayName: user.display_name,
+            token: await issueEmailToken(conn, user.id, 'verify_email'),
+          };
+        });
+      }
+
       const sending = token
         ? app.mailer.sendVerifyEmail(email, { displayName, token })
-        : app.mailer.sendAlreadyRegistered(email);
+        : pending
+          ? app.mailer.sendVerifyEmail(email, pending)
+          : app.mailer.sendAlreadyRegistered(email);
       sendInBackground(request, sending, 'signup');
 
       return reply.code(202).send();
