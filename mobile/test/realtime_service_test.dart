@@ -16,6 +16,28 @@ const session = {
 };
 
 void main() {
+  test('the handshake carries the token and the client the API logs', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = SessionStore();
+    await store.save(session);
+    const client = 'MusicRoom/1.0.0 (android; Pixel 7)';
+    final api = ApiClient(
+      baseUrl: 'http://api.test',
+      store: store,
+      userAgent: () async => client,
+    );
+    final realtime = RealtimeService(
+      api: api,
+      server: ServerSettings(),
+      store: store,
+    );
+
+    expect(await realtime.handshakeAuth(), {
+      'token': 'access',
+      'client': client,
+    });
+  });
+
   test('a refused handshake refreshes once per session', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final store = SessionStore();

@@ -46,9 +46,7 @@ class RealtimeService {
           .enableForceNew()
           .setTransports(['websocket'])
           .disableAutoConnect()
-          .setAuthFn(
-            (send) async => send({'token': await _store.accessToken()}),
-          )
+          .setAuthFn((send) async => send(await handshakeAuth()))
           .build(),
     );
 
@@ -71,6 +69,13 @@ class RealtimeService {
       ..onDisconnect(_onDisconnect)
       ..connect();
   }
+
+  /// The client goes in here, not in a header: a browser cannot set any on a WebSocket.
+  @visibleForTesting
+  Future<Map<String, String?>> handshakeAuth() async => {
+    'token': await _store.accessToken(),
+    'client': await _api.userAgent,
+  };
 
   void subscribe(String roomId) {
     if (_roomIds.add(roomId) && (_socket?.connected ?? false)) {

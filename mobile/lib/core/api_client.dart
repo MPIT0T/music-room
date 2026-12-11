@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:music_room/core/client_info.dart';
 import 'package:music_room/auth/session_store.dart';
 import 'package:music_room/core/config.dart';
 import 'package:music_room/core/server_settings.dart';
@@ -38,13 +39,14 @@ class ApiClient {
            ? (() => baseUrl)
            : (() => server?.baseUrl ?? AppConfig.apiBaseUrl),
        _store = store ?? SessionStore(),
-       _userAgent = userAgent?.call();
+       userAgent = userAgent?.call();
 
   final http.Client _http;
   final String Function() _baseUrlOf;
   final SessionStore _store;
-  // Computed once (device info is a platform call), awaited by every request
-  final Future<String?>? _userAgent;
+
+  /// Computed once (device info is a platform call), awaited by every request and socket
+  final Future<String?>? userAgent;
 
   /// Called when the session cannot be refreshed any more: the app goes back to /welcome.
   void Function()? onSessionExpired;
@@ -166,8 +168,8 @@ class ApiClient {
   }) async {
     final request = http.Request(method, Uri.parse('$_baseUrl$path'));
     if (headers != null) request.headers.addAll(headers);
-    final userAgent = await _userAgent;
-    if (userAgent != null) request.headers['user-agent'] = userAgent;
+    final client = await userAgent;
+    if (client != null) request.headers[userAgentHeader] = client;
     if (auth) {
       final token = await _store.accessToken();
       if (token != null) request.headers['authorization'] = 'Bearer $token';
