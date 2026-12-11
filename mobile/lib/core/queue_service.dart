@@ -99,6 +99,11 @@ class QueueService {
     return RoomPlayback.fromJson(res.body);
   });
 
+  /// This device leaves the room: the server pauses it and nobody can restart it here
+  /// (DELETE /v1/rooms/:id/playback/device). No effect if another device plays it.
+  Future<void> releasePlayback(String roomId) =>
+      _call(() async => await _api.delete('/v1/rooms/$roomId/playback/device'));
+
   /// Play, pause or seek (PUT /v1/rooms/:id/playback).
   Future<void> setPlayback(
     String roomId, {

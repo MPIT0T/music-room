@@ -293,6 +293,26 @@ test('a friend delegated on the playing device pauses and skips', async () => {
   );
 });
 
+test('the playing device leaves the room: paused, and a delegate cannot restart it', async () => {
+  const room = await playingRoom('pc');
+  await grant(as(users.owner), pc(), users.friend.id);
+  const url = `/v1/rooms/${room.id}/playback`;
+  const play = { playing: true, positionMs: 0 };
+  assert.equal((await request(as(users.owner, 'pc'), 'PUT', url, play)).statusCode, 204);
+
+  // Another device leaving changes nothing
+  await request(as(users.owner, 'phone'), 'DELETE', `${url}/device`);
+  assert.equal((await request(as(users.friend), 'GET', url)).json().activeDeviceId, pc());
+
+  const res = await request(as(users.owner, 'pc'), 'DELETE', `${url}/device`);
+  assert.equal(res.statusCode, 204, res.body);
+  const state = (await request(as(users.friend), 'GET', url)).json();
+  assert.equal(state.activeDeviceId, null);
+  assert.equal(state.playback.playing, false);
+  assert.equal(state.canControl, false);
+  assertProblem(await request(as(users.friend), 'PUT', url, play), 403, 'no_active_device');
+});
+
 test('no delegation on the playing device, or an expired one: 403', async () => {
   const room = await playingRoom('pc');
   // Delegated on the phone only: the sound comes out of the PC

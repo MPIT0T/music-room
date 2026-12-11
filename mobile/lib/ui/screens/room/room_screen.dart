@@ -81,6 +81,8 @@ class _RoomScreenState extends State<RoomScreen> {
     // ponytail: no unsubscribe, MyRoomsScreen below shares this room and the set has no counter
     _eventsSub.cancel();
     _player.dispose();
+    // Offline, the server pauses the room by itself when the socket drops
+    queueService.releasePlayback(widget.roomId).ignore();
     super.dispose();
   }
 
