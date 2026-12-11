@@ -9,7 +9,7 @@ import 'package:music_room/friends/friends_service.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 
 class FriendsScreen extends StatefulWidget {
-  // The service can be swapped in tests; the app uses the shared one
+  // Optional service; the app uses the shared one
   const FriendsScreen({super.key, this.service});
 
   final FriendsService? service;

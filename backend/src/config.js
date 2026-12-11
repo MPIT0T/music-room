@@ -76,7 +76,7 @@ export function readCorsConfig(env = process.env) {
   return { origins: corsEnv.parse(env).CORS_ORIGINS };
 }
 
-// Jamendo client ID. Optional: without it the music routes answer 503 (CI, tests)
+// Jamendo client ID. Optional: without it the music routes answer 503
 const musicEnv = z.object({
   JAMENDO_CLIENT_ID: z.preprocess(
     blank,

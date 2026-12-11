@@ -7,7 +7,7 @@ const GOOGLE_JWKS_URL = new URL('https://www.googleapis.com/oauth2/v3/certs');
 const DISPLAY_NAME_MAX = 50;
 
 // Verifies Google ID tokens against Google's public keys. The audience must be one of our
-// client IDs: a token issued to another app is refused. jwks is injectable for offline tests.
+// client IDs: a token issued to another app is refused. jwks can be passed in to use other keys.
 export function createGoogleVerifier({ audiences, jwks = createRemoteJWKSet(GOOGLE_JWKS_URL) }) {
   return {
     configured: audiences.length > 0,

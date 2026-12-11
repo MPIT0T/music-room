@@ -194,7 +194,7 @@ Future<Map<String, String>> currentDevice() async {
   try {
     name = await deviceModelName();
   } catch (_) {
-    // No answer from the platform (tests): the generic name will do
+    // No answer from the platform: the generic name will do
   }
   return {'name': name, 'platform': platform};
 }

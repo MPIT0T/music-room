@@ -12,7 +12,7 @@ import 'package:music_room/data/models/profile.dart';
 import 'package:music_room/profile/profile_service.dart';
 
 class CreateRoomScreen extends StatefulWidget {
-  // The service can be swapped in tests; the app uses the shared one
+  // Optional service; the app uses the shared one
   const CreateRoomScreen({super.key, this.profile});
 
   final ProfileService? profile;

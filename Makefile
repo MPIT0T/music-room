@@ -19,14 +19,13 @@ PROD   := CORS_ORIGINS='$(CORS_ORIGINS)' APP_BASE_URL='$(APP_BASE_URL)' $(DC) -f
 RUNNING = $(shell docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' music-room-api 2>/dev/null)
 IS_PROD = $(findstring compose.prod.yml,$(RUNNING))
 STACK   = $(if $(IS_PROD),$(PROD),$(DEV))
-DEV_ONLY = $(if $(IS_PROD),$(error the prod stack is running: make stop, then make dev))
 
 # Load test: s= scenario file in load/ (without .js), vus = virtual users
 s   ?= connect
 vus ?= 50
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor install add dev stop logs ps test lint format migrate seed shell db mobile share load clean fclean re prod
+.PHONY: help doctor install dev stop logs ps migrate seed shell db mobile share load clean fclean re prod
 
 help: ## Command list
 	@echo "Usage: make <target>"
@@ -34,15 +33,15 @@ help: ## Command list
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
 	@echo
 	@echo "Dev, first run:"
-	@echo "  1. make doctor     optional: checks docker, node 22, flutter"
-	@echo "  2. make install    host deps for the IDE + flutter"
+	@echo "  1. make doctor     optional: checks docker, flutter"
+	@echo "  2. make install    flutter packages"
 	@echo "  3. make .env       passwords generated, fill in the Google IDs if needed"
 	@echo "  4. make dev        db, mailpit, api, then DB migrations"
 	@echo "  5. make mobile     app on a USB Android phone, else in Chrome"
 	@echo
 	@echo "Dev, next runs:"
 	@echo "  make dev, then make mobile    (make stop when done)"
-	@echo "  make install                  after a package.json or pubspec.yaml change"
+	@echo "  make install                  after a pubspec.yaml change"
 	@echo
 	@echo "Production:"
 	@echo "  1. make .env       strong secrets (no SMTP in prod: show the emails on make dev)"
@@ -59,19 +58,13 @@ help: ## Command list
 	sed -i.bak "s/^SEED_PASSWORD=.*/SEED_PASSWORD=$$(openssl rand -hex 6)/" .env && rm .env.bak
 	@echo ".env created from .env.example with generated passwords."
 
-doctor: ## Checks the requirements (docker, node 22, npm, flutter, make)
-	@for c in docker node npm flutter make; do command -v $$c >/dev/null || { echo "missing: $$c"; exit 1; }; done
+doctor: ## Checks the requirements (docker, flutter, make)
+	@for c in docker flutter make; do command -v $$c >/dev/null || { echo "missing: $$c"; exit 1; }; done
 	@docker compose version >/dev/null || { echo "missing: docker compose"; exit 1; }
-	@[ "$$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || { echo "node >= 22 required (same as the container)"; exit 1; }
 	@echo "ok"
 
-install: ## Host dependencies: backend (for the IDE) + flutter
-	cd backend && npm install
+install: ## Host dependencies: flutter packages (the API runs in Docker)
 	cd mobile && flutter pub get
-
-add: ## Adds a backend package: make add p="fastify-plugin"
-	cd backend && npm install $(p)
-	$(STACK) up -d --build -V api
 
 dev: .env ## Launches db, mailpit and api (hot reload), then DB migrations
 	$(DEV) up -d --build -V
@@ -85,15 +78,6 @@ logs: ## Aggregated logs of every service
 
 ps: ## Container states
 	$(STACK) ps
-
-test: ## Backend tests (dev only)
-	$(DEV_ONLY)$(DEV) run --rm api npm test
-
-lint: ## Backend lint (dev only)
-	$(DEV_ONLY)$(DEV) run --rm --no-deps api npm run lint
-
-format: ## Formats the backend code (prettier + eslint --fix)
-	cd backend && npm run format
 
 migrate: ## DB migrations
 	$(STACK) run --rm api npm run migrate

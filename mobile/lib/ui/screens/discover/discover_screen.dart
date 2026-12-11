@@ -24,7 +24,7 @@ class DiscoverScreen extends StatefulWidget {
   final RoomService? service;
   final ProfileService? profile;
 
-  /// Bluetooth scan, swapped in tests (no Bluetooth there)
+  /// Bluetooth scan (the real one by default)
   final Future<Set<int>> Function() scanBeacons;
 
   @override

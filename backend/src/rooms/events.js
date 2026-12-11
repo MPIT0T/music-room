@@ -1,5 +1,5 @@
 // Realtime events (Socket.IO). Sockets join room:<id> when they subscribe to a room, and
-// user:<id> / device:<id> at connection. io is absent in tests: every call is then a no-op.
+// user:<id> / device:<id> at connection. io is absent in scripts: every call is then a no-op.
 const channel = (roomId) => `room:${roomId}`;
 
 // Tells subscribers the room changed; clients reload what `change` names

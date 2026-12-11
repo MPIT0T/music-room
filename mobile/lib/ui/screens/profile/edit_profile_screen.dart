@@ -10,7 +10,7 @@ const _maxGenres = 20;
 final _phonePattern = RegExp(r'^[0-9 +().-]{3,30}$');
 
 class EditProfileScreen extends StatefulWidget {
-  // The service can be swapped in tests; the app uses the shared one
+  // Optional service; the app uses the shared one
   const EditProfileScreen({super.key, this.service});
 
   final ProfileService? service;

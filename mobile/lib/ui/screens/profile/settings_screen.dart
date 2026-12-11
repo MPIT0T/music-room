@@ -10,7 +10,7 @@ import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
-  // The services can be swapped in tests; the app uses the shared ones
+  // Optional services; the app uses the shared ones
   const SettingsScreen({super.key, this.profile, this.auth});
 
   final ProfileService? profile;

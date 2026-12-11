@@ -34,7 +34,7 @@ Everything runs in Docker Compose (`infra/`) and is driven by the root `Makefile
 
 ### Why these choices
 
-- **REST + JSON (`/v1`)**: every read and write is a plain HTTP route, the same for the app, the tests and the Swagger
+- **REST + JSON (`/v1`)**: every read and write is a plain HTTP route, the same for the app and the Swagger
   page. Each route has a zod schema that validates the request, serializes the answer and generates the OpenAPI
   document. Errors are `application/problem+json` (RFC 9457) with a stable `code` the app branches on.
 - **Socket.IO next to REST**: a write always goes through REST, and the socket only tells clients that something
@@ -44,7 +44,7 @@ Everything runs in Docker Compose (`infra/`) and is driven by the root `Makefile
   itself, the same body as `GET /v1/rooms/{id}/playback`.
 - **Fastify on Node 22**: schema-first routes (`fastify-type-provider-zod`) give validation, serialization and the
   Swagger page from one definition. Its built-in logger (pino) lets us redact secrets and tag each line with the
-  client (`backend/src/logger.js`). `make doctor` checks that the host has Node 22 or later, like the container.
+  client (`backend/src/logger.js`).
 - **MariaDB**: the data is relational (users, friendships, rooms, members, queue, votes, devices, delegations). Foreign
   keys and constraints keep it consistent: a vote is keyed by (queued track, user), so nobody votes twice. Writes that
   touch several tables run in transactions. SQL migrations live in `backend/src/db/migrations` and run on `make dev`
@@ -63,14 +63,13 @@ Everything runs in Docker Compose (`infra/`) and is driven by the root `Makefile
 
 - Docker with Docker Compose
 - `make`, `openssl` (used by `make .env`) and `python3` (used by `make share`)
-- Node.js 22 or later and npm, for the IDE and `make format` (the API itself runs in Docker)
-- Flutter (the CI uses 3.47.6), with Chrome for the web version and an Android emulator or USB phone for Android
+- Flutter 3.47.6 or later, with Chrome for the web version and an Android emulator or USB phone for Android
 
 ### First run
 
 ```sh
 make doctor    # optional: checks docker, docker compose, node >= 22, npm, flutter, make
-make install   # backend npm install (for the IDE) + flutter pub get
+make install   # flutter pub get
 make .env      # creates .env from .env.example with generated passwords and secrets
                # then fill in JAMENDO_CLIENT_ID, and the Google client IDs if needed (see Configuration)
 make dev       # builds and starts db, redis, mailpit and the api (hot reload), then runs the migrations
@@ -79,7 +78,7 @@ make mobile    # runs the app with hot reload: on the Android device if one is c
 ```
 
 `make help` lists every command. Next runs: `make dev`, then `make mobile`, and `make stop` when done. Run
-`make install` again after a change to `package.json` or `pubspec.yaml`.
+`make install` again after a change to `pubspec.yaml`.
 
 - API: <http://localhost:3000>
 - Swagger UI: <http://localhost:3000/docs>
@@ -233,25 +232,6 @@ and app version, read from the `User-Agent` the app sends: `MusicRoom/<version> 
 `User-Agent`, so it sends the same string in `X-Client`, with the browser as the model (`Chrome on Linux x86_64`).
 Tokens, passwords and request bodies are replaced by `[REDACTED]`.
 
-## Tests and CI
-
-```sh
-make test      # backend tests (node --test) in the dev stack
-make lint      # ESLint + Prettier check of the backend
-make format    # fixes the backend formatting (prettier + eslint --fix)
-cd mobile && flutter test
-```
-
-`make test` and `make lint` refuse to run while the prod stack is up. `make test` uses the dev database and empties it
-(`backend/test/reset.test.js`): run `make seed` again afterwards. The ESLint config fails on SQL built with `${}` or
-`+`: values always go through `?` placeholders.
-
-The CI (`.github/workflows/ci.yml`) runs on every pull request to `main` and every push to `main`, with three jobs:
-
-- **dev**: `make dev`, `make lint`, `make test`, then waits for `/health`;
-- **prod**: `make prod`, `make migrate`, then waits for `/health`;
-- **mobile**: with Flutter 3.47.6, `dart format` check, `flutter analyze`, `flutter test` and `flutter build apk --debug`.
-
 ## Repository layout
 
 ```text
@@ -261,13 +241,11 @@ The CI (`.github/workflows/ci.yml`) runs on every pull request to `main` and eve
 ├── backend/              Fastify API
 │   ├── src/routes/       REST routes
 │   ├── src/db/           pool, migrations, seed, load test seed
-│   ├── src/utils/        Socket.IO setup, Swagger, Redis client
-│   └── test/             node --test suites
-├── mobile/               Flutter app (lib/, test/, android/, web/)
+│   └── src/utils/        Socket.IO setup, Swagger, Redis client
+├── mobile/               Flutter app (lib/, android/, web/)
 ├── infra/                compose.yml + compose.dev.yml / compose.prod.yml
 ├── load/                 k6 scenarios for make load
-├── docs/                 threat model, API docs, attack demos, load report
-└── .github/workflows/    CI
+└── docs/                 threat model, API docs, attack demos, load report
 ```
 
 ## Security

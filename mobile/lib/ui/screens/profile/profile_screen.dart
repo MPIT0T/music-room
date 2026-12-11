@@ -8,7 +8,7 @@ import 'package:music_room/ui/theme/tokens.dart';
 import 'package:music_room/ui/widgets/widgets.dart';
 
 class ProfileScreen extends StatefulWidget {
-  // The service can be swapped in tests; the app uses the shared one
+  // Optional service; the app uses the shared one
   const ProfileScreen({super.key, this.service});
 
   final ProfileService? service;

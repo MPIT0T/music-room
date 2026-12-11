@@ -136,7 +136,6 @@ La recherche d'utilisateurs (`GET /v1/users/search`) cherche par début de nom a
 **Protection.**
 - **SQL** :
   - toutes les requêtes passent des valeurs par `?` (mysql2), jamais par concaténation ;
-  - une règle ESLint fait échouer la CI si une requête contient `${}` ou `+` (`backend/eslint.config.js`) ;
   - `multipleStatements` n'est activé que pour les migrations ;
   - les messages d'erreur SQL ne sont jamais renvoyés au client.
 - **Texte saisi** : `safeText` (`backend/src/validation.js`) normalise en NFC, coupe les espaces et refuse :

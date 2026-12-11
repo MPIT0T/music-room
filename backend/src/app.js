@@ -49,7 +49,7 @@ const healthSchema = {
 };
 
 // Builds the Fastify app: shared clients (db, redis, tokens, mailer...) are exposed as app.<name>
-// and injectable, so tests can replace them. The Socket.IO layer is attached later in server.js.
+// and can be passed in to replace the defaults. The Socket.IO layer is attached later in server.js.
 export async function buildApp({
   pool = defaultPool,
   redis = defaultRedis,
