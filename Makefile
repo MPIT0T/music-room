@@ -12,7 +12,7 @@ CORS_ORIGINS := $(or $(call ENV_VALUE,CORS_ORIGINS),http://localhost:5000$(comma
 APP_BASE_URL := $(or $(call ENV_VALUE,APP_BASE_URL),http://$(HOST):3000)
 
 DEV    := CORS_ORIGINS='$(CORS_ORIGINS)' APP_BASE_URL='$(APP_BASE_URL)' $(DC) -f infra/compose.yml -f infra/compose.dev.yml
-PROD   := APP_BASE_URL='$(APP_BASE_URL)' $(DC) -f infra/compose.yml -f infra/compose.prod.yml
+PROD   := CORS_ORIGINS='$(CORS_ORIGINS)' APP_BASE_URL='$(APP_BASE_URL)' $(DC) -f infra/compose.yml -f infra/compose.prod.yml
 
 # Stack currently running, read from the compose label of the api container (dev when none).
 # Recursive (=) so each recipe sees the state at the moment it runs.
