@@ -156,7 +156,7 @@ Codes communs à toutes les routes :
 
 - Nouvel email : le compte est créé et un email de vérification est envoyé (lien valable 24 h).
 - Email déjà utilisé par un compte **vérifié** : aucun compte créé ; le propriétaire reçoit un email « quelqu'un a essayé de créer un compte avec votre adresse ».
-- Email déjà utilisé par un compte **pas encore vérifié** (mail perdu, double appui) : aucun compte créé, un **nouveau lien de vérification** est envoyé, comme `resend`. Le mot de passe et le pseudo envoyés la 2e fois sont ignorés : on garde ceux de la 1re inscription.
+- Email déjà utilisé par un compte **pas encore vérifié** (mail perdu, double appui) : aucun compte créé, un **nouveau lien de vérification** est envoyé, comme `resend`, avec le même compteur (1 / min par email : au-delà rien n'est envoyé, la réponse reste `202`). Le mot de passe et le pseudo envoyés la 2e fois sont ignorés : on garde ceux de la 1re inscription.
 
 Pourquoi : répondre `409` dirait à n'importe qui quels emails ont un compte (énumération).
 

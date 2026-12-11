@@ -12,14 +12,29 @@ const isoDate = z.codec(z.iso.datetime({ offset: true }), z.date(), {
 const visibility = z.enum(['public', 'private']);
 const accessPolicy = z.enum(['everyone', 'invited', 'place_time']);
 const roomWindow = z.object({ start: isoDate, end: isoDate });
-// A window sent by a client: within the dates the database can hold, and not over yet
-// (a room whose window is already over could never be voted in)
-const inputWindow = z
-  .object({ start: inputDate, end: inputDate })
-  .refine((w) => w.end > new Date(), {
-    message: 'must be in the future',
-    path: ['end'],
-  });
+// A window sent by a client: within the dates the database can hold. At creation it must
+// not be over yet (nobody could ever vote in the room); PATCH checks it in the route, as a
+// client may send back the window already stored.
+const inputWindow = z.object({ start: inputDate, end: inputDate });
+const futureWindow = inputWindow.refine((w) => w.end > new Date(), {
+  message: 'must be in the future',
+  path: ['end'],
+});
+
+// PATCH: a new window must not be over, nor a stored one that is over when the room turns
+// place_time. A window sent back unchanged, or an old room renamed, stays allowed.
+export function patchWindowIssues(stored, body, now = new Date()) {
+  const next = body.window === undefined ? stored.window : body.window;
+  if (next == null || next.end > now) return [];
+  const sameAsStored =
+    stored.window != null &&
+    next.start.getTime() === stored.window.start.getTime() &&
+    next.end.getTime() === stored.window.end.getTime();
+  const newWindow = body.window !== undefined && !sameAsStored;
+  const turnsPlaceTime = body.accessPolicy === 'place_time' && stored.accessPolicy !== 'place_time';
+  if (!newWindow && !turnsPlaceTime) return [];
+  return [{ path: ['window', 'end'], message: 'must be in the future' }];
+}
 // iBeacon minor: one per room (the UUID and major are fixed for the whole app)
 const beaconMinor = z.number().int().min(0).max(65_535);
 
@@ -56,7 +71,7 @@ export const createRoomBody = z
     description: safeText({ max: 1000 }).nullable().default(null),
     visibility: visibility.default('public'),
     accessPolicy: accessPolicy.default('everyone'),
-    window: inputWindow.nullable().default(null),
+    window: futureWindow.nullable().default(null),
     place: roomPlace.nullable().default(null),
     beaconMinor: beaconMinor
       .nullable()

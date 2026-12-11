@@ -28,6 +28,7 @@ import {
   patchRoomBody,
   roomParams,
   roomResponse,
+  patchWindowIssues,
   roomRuleIssues,
   roomsResponse,
 } from '../rooms/schemas.js';
@@ -159,7 +160,9 @@ export default async function roomsRoutes(app) {
       'turns private, sockets of users who are neither owner nor member then leave it. A ' +
       'change of `visibility` also sends `rooms.changed` to every client. A free owner ' +
       'gets 403 premium_required when setting a premium value (private, invited, place_time, ' +
-      'beacon); values already stored are kept, so a room made on premium stays as it is.',
+      'beacon); values already stored are kept, so a room made on premium stays as it is. ' +
+      'A new window must not be over; a stored window that is over is kept on other edits, but ' +
+      'the room cannot turn place_time with it.',
     security: [{ bearerAuth: [] }],
     params: roomParams,
     headers: ifMatchHeaders,
@@ -176,7 +179,7 @@ export default async function roomsRoutes(app) {
     if (version !== visible.room.version) throw stale();
 
     const next = { ...visible.room, ...request.body };
-    const issues = roomRuleIssues(next);
+    const issues = [...roomRuleIssues(next), ...patchWindowIssues(visible.room, request.body)];
     if (issues.length > 0) throw invalidRoom(issues);
 
     const room = await withTransaction(app.db, async (conn) => {

@@ -146,6 +146,13 @@ test('an existing email gets the exact same answer, after the same work', async 
     address,
   ]);
   assert.equal(Number(n), 1);
+
+  // a third sign-up within the minute: resend's limit, nothing more is sent
+  mailer.sent.length = 0;
+  const third = await signup({ email: address, password: 'yet another one', displayName: 'Zoe' });
+  await mailer.settle();
+  assert.equal(third.statusCode, 202);
+  assert.deepEqual(mailer.sent, []);
 });
 
 test('an existing verified email gets the already-registered email, with no link', async () => {

@@ -59,27 +59,29 @@ export default async function usersRoutes(app) {
       // The email has an account. Not verified yet (confirmation lost, or a double tap):
       // a new link, as resend would send, rather than "you already have an account" with no
       // way in. Only the owner of the address reads either email, so nothing leaks.
-      let pending = null;
-      if (!token) {
-        pending = await withTransaction(app.db, async (conn) => {
-          const [[user]] = await conn.query(
-            'SELECT id, display_name FROM users WHERE email = ? AND email_verified_at IS NULL FOR UPDATE',
-            [email],
+      // It shares resend's counter (1 a minute per email): signing up again and again must
+      // not flood the inbox nor keep killing the link the owner is about to click.
+      let sending;
+      if (token) {
+        sending = app.mailer.sendVerifyEmail(email, { displayName, token });
+      } else {
+        const [[unverified]] = await app.db.query(
+          'SELECT id, display_name FROM users WHERE email = ? AND email_verified_at IS NULL',
+          [email],
+        );
+        if (unverified == null) {
+          sending = app.mailer.sendAlreadyRegistered(email);
+        } else if ((await app.rateLimiter.consume(app.limits.resendVerification, email)).allowed) {
+          const fresh = await withTransaction(app.db, (conn) =>
+            issueEmailToken(conn, unverified.id, 'verify_email'),
           );
-          if (!user) return null;
-          return {
-            displayName: user.display_name,
-            token: await issueEmailToken(conn, user.id, 'verify_email'),
-          };
-        });
+          sending = app.mailer.sendVerifyEmail(email, {
+            displayName: unverified.display_name,
+            token: fresh,
+          });
+        }
       }
-
-      const sending = token
-        ? app.mailer.sendVerifyEmail(email, { displayName, token })
-        : pending
-          ? app.mailer.sendVerifyEmail(email, pending)
-          : app.mailer.sendAlreadyRegistered(email);
-      sendInBackground(request, sending, 'signup');
+      if (sending) sendInBackground(request, sending, 'signup');
 
       return reply.code(202).send();
     },

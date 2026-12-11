@@ -121,7 +121,7 @@ test('POST /v1/rooms stores every field, window dates and place included', async
     description: 'Rock only',
     visibility: 'private',
     accessPolicy: 'place_time',
-    window: { start: '2030-11-01T20:00:00+01:00', end: '2030-11-02T02:00:00+01:00' },
+    window: { start: '2090-11-01T20:00:00+01:00', end: '2090-11-02T02:00:00+01:00' },
     place: { lat: 45.7578, lng: 4.832, radiusM: 200 },
   });
 
@@ -133,8 +133,8 @@ test('POST /v1/rooms stores every field, window dates and place included', async
   assert.deepEqual(room.place, { lat: 45.7578, lng: 4.832, radiusM: 200 });
   // Sent with an offset, stored and returned in UTC
   assert.deepEqual(room.window, {
-    start: '2030-11-01T19:00:00.000Z',
-    end: '2030-11-02T01:00:00.000Z',
+    start: '2090-11-01T19:00:00.000Z',
+    end: '2090-11-02T01:00:00.000Z',
   });
 });
 
@@ -155,17 +155,21 @@ test('POST /v1/rooms refuses invalid bodies with 400 naming the field', async ()
     [{ name: '\u200B' }, 'name'],
     [{ name: '\u200D\u200D' }, 'name'],
     [{ name: 'Ro\u2060om' }, 'name'],
+    [{ name: '\u3164' }, 'name'],
+    [{ name: '\u2800\u2800' }, 'name'],
+    [{ name: 'Ro\u00ADom' }, 'name'],
+    [{ name: 'Ro\u{E0041}om' }, 'name'],
     // out of what the database stores: year 30 once broke every room list with a 500
     [
-      { name: 'Room', window: { start: '0030-01-01T00:00:00Z', end: '2030-01-01T00:00:00Z' } },
+      { name: 'Room', window: { start: '0030-01-01T00:00:00Z', end: '2090-01-01T00:00:00Z' } },
       'window.start',
     ],
     [
-      { name: 'Room', window: { start: '0001-01-01T00:00:00Z', end: '2030-01-01T00:00:00Z' } },
+      { name: 'Room', window: { start: '0001-01-01T00:00:00Z', end: '2090-01-01T00:00:00Z' } },
       'window.start',
     ],
     [
-      { name: 'Room', window: { start: '2030-01-01T00:00:00Z', end: '9999-12-31T23:00:00-05:00' } },
+      { name: 'Room', window: { start: '2090-01-01T00:00:00Z', end: '9999-12-31T23:00:00-05:00' } },
       'window.end',
     ],
     // already over: nobody could ever vote in it
@@ -176,7 +180,7 @@ test('POST /v1/rooms refuses invalid bodies with 400 naming the field', async ()
     [
       {
         name: 'Room',
-        window: { start: '2030-11-01T20:00:00Z', end: '2030-11-01T20:00:00Z' },
+        window: { start: '2090-11-01T20:00:00Z', end: '2090-11-01T20:00:00Z' },
       },
       'window.end',
     ],
@@ -192,9 +196,9 @@ test('POST /v1/rooms refuses invalid bodies with 400 naming the field', async ()
   }
 });
 
-test('names keep emojis built with joiners', async () => {
+test('names keep emojis built with joiners and subdivision flags', async () => {
   const res = await createRoom(users.owner, {
-    name: 'Family \u{1F468}\u200D\u{1F469}\u200D\u{1F467}',
+    name: 'Family \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}',
   });
   assert.equal(res.statusCode, 201);
   await app.inject({
@@ -466,7 +470,7 @@ test('PATCH /v1/rooms/:id can clear the description and switch to place_time', a
     {
       description: null,
       accessPolicy: 'place_time',
-      window: { start: '2030-12-31T21:00:00Z', end: '2031-01-01T03:00:00Z' },
+      window: { start: '2090-12-31T21:00:00Z', end: '2091-01-01T03:00:00Z' },
       place: { lat: 45.7578, lng: 4.832, radiusM: 200 },
     },
     '"0"',
@@ -477,8 +481,8 @@ test('PATCH /v1/rooms/:id can clear the description and switch to place_time', a
   assert.equal(res.json().accessPolicy, 'place_time');
   assert.deepEqual(res.json().place, { lat: 45.7578, lng: 4.832, radiusM: 200 });
   assert.deepEqual(res.json().window, {
-    start: '2030-12-31T21:00:00.000Z',
-    end: '2031-01-01T03:00:00.000Z',
+    start: '2090-12-31T21:00:00.000Z',
+    end: '2091-01-01T03:00:00.000Z',
   });
 });
 
@@ -552,7 +556,7 @@ test('PATCH /v1/rooms/:id checks the rules on the room as it would be stored', a
     await createRoom(users.owner, {
       name: 'Timed',
       accessPolicy: 'place_time',
-      window: { start: '2030-11-01T20:00:00Z', end: '2030-11-01T23:00:00Z' },
+      window: { start: '2090-11-01T20:00:00Z', end: '2090-11-01T23:00:00Z' },
       place: { lat: 45.7578, lng: 4.832, radiusM: 200 },
     })
   ).json();
@@ -565,7 +569,7 @@ test('PATCH /v1/rooms/:id checks the rules on the room as it would be stored', a
     [plain.id, { accessPolicy: 'place_time' }, 'place'],
     [
       plain.id,
-      { window: { start: '2030-11-01T20:00:00Z', end: '2030-11-01T19:00:00Z' } },
+      { window: { start: '2090-11-01T20:00:00Z', end: '2090-11-01T19:00:00Z' } },
       'window.end',
     ],
     [plain.id, {}, ''],
@@ -585,6 +589,50 @@ test('PATCH /v1/rooms/:id checks the rules on the room as it would be stored', a
   }
   assert.equal((await getRoom(users.owner, timed.id)).json().version, 0);
   assert.equal((await getRoom(users.owner, plain.id)).json().version, 0);
+});
+
+test('PATCH and an ended window: old rooms stay editable, but no new ended window', async () => {
+  const room = (
+    await createRoom(users.owner, {
+      name: 'Ended',
+      window: { start: '2090-11-01T20:00:00Z', end: '2090-11-01T23:00:00Z' },
+    })
+  ).json();
+  // the party is over: move the stored window to the past
+  await app.db.query(
+    `UPDATE rooms SET starts_at = '2020-01-01 20:00:00', ends_at = '2020-01-01 23:00:00' WHERE id = ?`,
+    [room.id],
+  );
+  const ended = { start: '2020-01-01T20:00:00.000Z', end: '2020-01-01T23:00:00.000Z' };
+  let { version } = (await getRoom(users.owner, room.id)).json();
+  const patch = async (payload) => {
+    const res = await patchRoom(users.owner, room.id, payload, `"${version}"`);
+    if (res.statusCode === 200) version = res.json().version;
+    return res;
+  };
+
+  assert.equal((await patch({ name: 'Ended, renamed' })).statusCode, 200);
+  // a client sending back the whole room, ended window included
+  assert.equal((await patch({ name: 'Ended again', window: ended })).statusCode, 200);
+
+  const place = { lat: 45.7578, lng: 4.832, radiusM: 200 };
+  for (const payload of [
+    { accessPolicy: 'place_time', place },
+    { window: { start: '2020-02-01T20:00:00Z', end: '2020-02-01T23:00:00Z' } },
+  ]) {
+    const body = assertProblem(await patch(payload), 400, 'validation_failed');
+    assert.ok(
+      body.errors.some((error) => error.path === 'window.end'),
+      JSON.stringify(body),
+    );
+  }
+  // with a new window still to come, turning place_time is fine
+  const res = await patch({
+    accessPolicy: 'place_time',
+    place,
+    window: { start: '2090-12-01T20:00:00Z', end: '2090-12-01T23:00:00Z' },
+  });
+  assert.equal(res.statusCode, 200);
 });
 
 test('updateRoom writes only if the version is still the expected one, even in a race', async () => {
