@@ -69,9 +69,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 keyboardType: .emailAddress,
                 textInputAction: .done,
                 autofillHints: const [AutofillHints.email],
-                validator: (value) => (value == null || value.isEmpty)
-                    ? 'Enter your email'
-                    : null,
+                validator: validateEmail,
                 onFieldSubmit: (_) => _submit(),
               ),
               if (_linkSent) ...[

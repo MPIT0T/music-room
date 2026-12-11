@@ -6,13 +6,17 @@ import 'package:music_room/auth/session_store.dart';
 import 'package:music_room/core/config.dart';
 import 'package:music_room/core/server_settings.dart';
 
-/// An API error, reduced to what the app acts on: the problem+json `code`.
+/// An API error, reduced to what the app acts on: the problem+json `code`, and the names
+/// of the invalid fields.
 /// Never carries the request body, so a token cannot end up in a log or a SnackBar.
 class ApiException implements Exception {
-  const ApiException(this.status, this.code);
+  const ApiException(this.status, this.code, [this.fields = const []]);
 
   final int status;
   final String code;
+
+  /// `errors[].path` of a `validation_failed` answer.
+  final List<String> fields;
 
   @override
   String toString() => 'ApiException($status, $code)';
@@ -192,9 +196,16 @@ class ApiClient {
   static ApiResponse _result(http.Response res) {
     final json = _decode(res.body);
     if (res.statusCode >= 400) {
+      final errors = json['errors'];
       throw ApiException(
         res.statusCode,
         json['code'] as String? ?? 'http_${res.statusCode}',
+        [
+          if (errors is List)
+            for (final error in errors)
+              if (error is Map && error['path'] is String)
+                error['path'] as String,
+        ],
       );
     }
     return ApiResponse(res.statusCode, json);

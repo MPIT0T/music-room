@@ -36,13 +36,20 @@ class AuthService {
     'invalid_credentials': 'Wrong email or password.',
     'email_not_verified': 'Verify your email first: check your inbox.',
     'rate_limited': 'Too many attempts. Please wait a few minutes.',
-    'validation_failed':
-        'Check the form: the password needs 8 to 128 characters.',
+    'validation_failed': 'Some fields are invalid. Check the form.',
+  };
+
+  static const _fieldMessages = {
+    'email': 'Enter a valid email address.',
+    'password': 'The password needs 8 to 128 characters.',
+    'displayName': 'The display name needs 1 to 50 characters, without special control characters.',
   };
 
   static AuthFailure _failure(ApiException e) => AuthFailure(
     e.code,
-    _messages[e.code] ?? 'Something went wrong. Please try again.',
+    _fieldMessages[e.fields.firstOrNull] ??
+        _messages[e.code] ??
+        'Something went wrong. Please try again.',
   );
 
   /// Exchanges a Google ID token for a Music Room session (POST /v1/sessions/oauth).

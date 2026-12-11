@@ -89,9 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 AppInput(
                   label: 'Email',
                   controller: _email,
-                  validator: (value) => (value == null || value.isEmpty)
-                      ? 'Enter your email'
-                      : null,
+                  validator: validateEmail,
                   keyboardType: .emailAddress,
                   textInputAction: .next,
                   autofillHints: const [AutofillHints.email],

@@ -186,6 +186,33 @@ void main() {
     }
   });
 
+  test('a validation error names the field the API refused', () async {
+    for (final (field, message) in [
+      ('email', 'Enter a valid email address.'),
+      ('password', 'The password needs 8 to 128 characters.'),
+      ('other', 'Some fields are invalid. Check the form.'),
+    ]) {
+      final service = serviceAnswering(
+        (_) => http.Response(
+          jsonEncode({
+            'code': 'validation_failed',
+            'errors': [
+              {'path': field, 'message': 'invalid'},
+            ],
+          }),
+          400,
+        ),
+      );
+
+      await expectLater(
+        service.signup('bad@', 'correct horse battery', 'Max'),
+        throwsA(
+          isA<AuthFailure>().having((e) => e.message, 'message', message),
+        ),
+      );
+    }
+  });
+
   test('signup, resend and forgot password post to their routes', () async {
     final service = serviceAnswering((_) => http.Response('', 202));
 
