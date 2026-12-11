@@ -114,20 +114,23 @@ GOOGLE_CLIENT_ID_WEB = $(shell sed -n 's/^GOOGLE_CLIENT_ID_WEB=//p' .env 2>/dev/
 # Override with: make mobile d=chrome
 d ?= $(or $(shell adb devices 2>/dev/null | awk 'NR>1 && $$2=="device" {print $$1; exit}'),chrome)
 
+# APP_BASE_URL set in .env is also the app's default API address; empty, the app picks it
+API_URL = $(patsubst %/,%,$(call ENV_VALUE,APP_BASE_URL))
+
 mobile: ## Launches the flutter app (hot reload) on the emulator/phone, else Chrome
 	@# The phone (or emulator) reaches the api on its own localhost:3000; ignored without adb
 	-@adb reverse tcp:3000 tcp:3000 >/dev/null 2>&1
 	@# Fixed web port: Google only accepts the origins declared in the OAuth client
-	cd mobile && flutter run -d $(d) --web-port 5000 --dart-define=GOOGLE_CLIENT_ID_WEB=$(GOOGLE_CLIENT_ID_WEB)
+	cd mobile && flutter run -d $(d) --web-port 5000 --dart-define=GOOGLE_CLIENT_ID_WEB=$(GOOGLE_CLIENT_ID_WEB) --dart-define=API_BASE_URL=$(API_URL)
 
 share: ## Serves the built web app to the other school computers (stop make mobile first)
-	cd mobile && flutter build web --dart-define=GOOGLE_CLIENT_ID_WEB=$(GOOGLE_CLIENT_ID_WEB)
+	cd mobile && flutter build web --dart-define=GOOGLE_CLIENT_ID_WEB=$(GOOGLE_CLIENT_ID_WEB) --dart-define=API_BASE_URL=$(API_URL)
 	@echo
-	@echo "From another computer: http://$(HOST):5000   (API: http://$(HOST):3000)"
+	@echo "From another computer: http://$(HOST):5000   (API: $(or $(API_URL),http://$(HOST):3000))"
 	@echo "Chrome there needs chrome://flags/#unsafely-treat-insecure-origin-as-secure"
 	@echo "set to http://$(HOST):5000, else the session is not kept. Google: localhost only."
 	@echo
-	@# Static files only; the web app calls the API on the computer that served it
+	@# Static files only; unless APP_BASE_URL is set, the web app calls the API on the computer that served it
 	python3 -m http.server 5000 --bind 0.0.0.0 --directory mobile/build/web
 
 load: ## Load test against the prod stack: make load s=connect vus=200

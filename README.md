@@ -159,7 +159,7 @@ sign-in answers `503 oauth_unavailable` and the rest of the app works.
 
 ### Backend address in the app
 
-By default the Android app calls `http://localhost:3000` (forwarded by `adb reverse`), and the web app calls port 3000 of
+If `APP_BASE_URL` is set in `.env`, `make mobile` and `make share` make it the app's default address. Otherwise the Android app calls `http://localhost:3000` (forwarded by `adb reverse`), and the web app calls port 3000 of
 the computer that served it. The address can be changed in the app, for example to reach a laptop on the same Wi-Fi:
 
 - before login: the settings icon ("Server address") on the welcome screen;
