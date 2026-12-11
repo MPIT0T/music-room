@@ -91,20 +91,21 @@ export default async function devicesRoutes(app) {
 
   const signOutSchema = {
     tags: ['devices'],
-    summary: 'Sign out one of my devices',
+    summary: 'Sign one of my devices out',
     description:
-      'Same effect as logging out on that device: its refresh token is revoked and its ' +
-      'sockets are closed. It stays listed (`signedIn: false`). Its access token stays valid ' +
-      'until it expires (15 min). Idempotent. 404 for a device that is not mine.',
+      'For a lost or stolen phone: its refresh token is erased and its sockets are closed at ' +
+      'once, so it cannot renew its session. Its access token stays valid until it expires ' +
+      '(15 min at most). The device stays listed (`signedIn: false`) with its delegations. ' +
+      '404 for a device that is not mine.',
     security: [{ bearerAuth: [] }],
     params: deviceParams,
-    response: { 204: z.null(), ...problems(401, 404) },
+    response: { 204: z.null().describe('Device signed out'), ...problems(401, 404) },
   };
   app.delete('/v1/devices/:id', { schema: signOutSchema }, async (request, reply) => {
     const device = await ownDeviceOr404(request);
     await clearRefresh(app.db, { userId: request.userId, deviceId: device.id });
     disconnectDevice(app, device.id);
-    request.log.info({ targetDeviceId: device.id }, 'device signed out');
+    request.log.info({ signedOutDeviceId: device.id }, 'device signed out');
     return reply.code(204).send();
   });
 

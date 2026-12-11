@@ -29,6 +29,7 @@ const limits = {
   resendVerification: { name: `resend-${RUN}`, limit: 1, windowSeconds: 60 },
   login: { name: `login-${RUN}`, limit: 5, windowSeconds: 900 },
   loginIp: { name: `login-ip-${RUN}`, limit: 8, windowSeconds: 900 },
+  loginEmail: { name: `login-email-${RUN}`, limit: 10, windowSeconds: 900 },
 };
 
 const logChunks = [];
@@ -65,6 +66,7 @@ before(async () => {
   await createAccount('unverified', { verified: false });
   await createAccount('googleonly', { withPassword: false, google: true });
   for (let i = 0; i < 3; i++) await createAccount(`limited${i}`);
+  await createAccount('spread');
 });
 beforeEach(() => {
   passwords.verifyCalls = 0;
@@ -183,6 +185,18 @@ test('one IP trying many accounts is limited, whatever the email', async () => {
 
   assert.equal((await login(credentials('limited0'), ip)).statusCode, 429);
   assert.equal((await login(credentials('limited0'), freshIp())).statusCode, 200);
+});
+
+test('one account attacked from many IPs is limited, whatever the IP', async () => {
+  // 10 failures, each from its own IP: the IP + email and IP limits never trigger
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await login(credentials('spread', `wrong ${i}`), freshIp())).statusCode, 401);
+  }
+
+  const blocked = await login(credentials('spread'), freshIp());
+  assert.equal(blocked.statusCode, 429);
+  assert.equal(passwords.verifyCalls, 10, 'the blocked attempt never reached argon2');
+  assert.equal((await login(credentials('max'), freshIp())).statusCode, 200);
 });
 
 test('a successful login resets the failure counter of that IP + email', async () => {

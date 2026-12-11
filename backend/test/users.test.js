@@ -119,27 +119,10 @@ test('a new email creates an unverified account and sends a verification link', 
   assert.notEqual(stored.token_hash, mail.data.token);
 });
 
-test('signing up again before verifying sends a new verification link', async () => {
-  const address = email('pending');
-  await signup({ email: address, password: PASSWORD, displayName: 'Max' });
-  await mailer.settle();
-  mailer.sent.length = 0;
-
-  const res = await signup({ email: address, password: PASSWORD, displayName: 'Max' });
-  await mailer.settle();
-
-  assert.equal(res.statusCode, 202);
-  assert.deepEqual(
-    mailer.sent.map((m) => m.type),
-    ['verify'],
-  );
-});
-
 test('an existing email gets the exact same answer, after the same work', async () => {
   const address = email('taken');
   const first = await signup({ email: address, password: PASSWORD, displayName: 'Max' });
   await mailer.settle();
-  await app.db.query('UPDATE users SET email_verified_at = NOW(3) WHERE email = ?', [address]);
   mailer.sent.length = 0;
   passwords.hashCalls = 0;
 
@@ -154,14 +137,32 @@ test('an existing email gets the exact same answer, after the same work', async 
   };
   assert.deepEqual(comparable(second), comparable(first));
   assert.equal(passwords.hashCalls, 1);
+  // not verified yet: a new confirmation link, sent under the first display name
   assert.deepEqual(
-    mailer.sent.map((m) => m.type),
-    ['alreadyRegistered'],
+    mailer.sent.map((m) => [m.type, m.data.displayName]),
+    [['verify', 'Max']],
   );
   const [[{ n }]] = await app.db.query('SELECT COUNT(*) AS n FROM users WHERE email = ?', [
     address,
   ]);
   assert.equal(Number(n), 1);
+});
+
+test('an existing verified email gets the already-registered email, with no link', async () => {
+  const address = email('verified');
+  await signup({ email: address, password: PASSWORD, displayName: 'Max' });
+  await app.db.query('UPDATE users SET email_verified_at = NOW(3) WHERE email = ?', [address]);
+  await mailer.settle();
+  mailer.sent.length = 0;
+
+  const res = await signup({ email: address, password: 'another password', displayName: 'Eve' });
+  await mailer.settle();
+
+  assert.equal(res.statusCode, 202);
+  assert.deepEqual(
+    mailer.sent.map((m) => m.type),
+    ['alreadyRegistered'],
+  );
 });
 
 test('invalid input is a 400 that never echoes the password', async () => {

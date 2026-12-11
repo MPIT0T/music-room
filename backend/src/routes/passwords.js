@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { withTransaction } from '../db/tx.js';
 import { HttpProblem, problemSchema } from '../errors.js';
-import { consumeEmailToken, issueEmailToken } from '../auth/email-tokens.js';
+import { consumeEmailToken, issueEmailToken, revokeEmailTokens } from '../auth/email-tokens.js';
 import { requireAuth } from '../auth/guards.js';
 import { revokeUserSessions } from '../auth/sessions.js';
 import { confirmCurrentPassword } from '../auth/current-password.js';
@@ -89,6 +89,7 @@ export default async function passwordsRoutes(app) {
     summary: 'Change my password',
     description:
       'Needs the current password. Signs out every other device; this one stays signed in. ' +
+      'A reset link sent before stops working. ' +
       'Google-only accounts get 409 no_password: they set one through a reset link.',
     security: [{ bearerAuth: [] }],
     body: changeBody,
@@ -106,6 +107,7 @@ export default async function passwordsRoutes(app) {
       const hash = await app.passwords.hash(newPassword);
       const revoked = await withTransaction(app.db, async (conn) => {
         await conn.query('UPDATE users SET password_hash = ? WHERE id = ?', [hash, userId]);
+        await revokeEmailTokens(conn, userId, 'reset_password');
         return revokeUserSessions(conn, userId, { exceptDeviceId: deviceId });
       });
 

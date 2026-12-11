@@ -21,8 +21,8 @@ const fakeIo = {
   to: (channel) => ({ emit: (event, data) => sent.push({ to: channel, event, data }) }),
   in: (target) => ({
     socketsLeave: (channel) => sent.push({ in: target, leave: channel }),
-    disconnectSockets: () => sent.push({ in: target, disconnected: true }),
     fetchSockets: async () => (online.has(target) ? [{ id: 'socket' }] : []),
+    disconnectSockets: () => sent.push({ in: target, disconnect: true }),
   }),
 };
 
@@ -204,6 +204,12 @@ test('grant: friends only, never myself, never on a device that is not mine', as
     await grant(as(users.owner), pc(), users.friend.id, { expiresAt: '2020-01-01T00:00:00Z' }),
     400,
     'expires_in_past',
+  );
+  // year 10000 once UTC: past what the database stores, a 400 and not a 500
+  assertProblem(
+    await grant(as(users.owner), pc(), users.friend.id, { expiresAt: '9999-12-31T23:00:00-05:00' }),
+    400,
+    'validation_failed',
   );
 });
 
@@ -443,10 +449,34 @@ test('two remotes skip the same track at once: one skip, the other gets 409 stal
   await app.db.query('DELETE FROM tracks WHERE id IN (?)', [extra]);
 });
 
+test("signing a device out remotely ends its session; someone else's device is 404", async () => {
+  const user = await createUser('lost', ['tablet', 'stolen']);
+  const stolen = user.devices.stolen.id;
+  await app.db.query(
+    "UPDATE devices SET refresh_hash = 'h', refresh_expires_at = NOW(3) + INTERVAL 1 DAY WHERE id = ?",
+    [stolen],
+  );
+
+  assertProblem(
+    await request(as(users.stranger), 'DELETE', `/v1/devices/${stolen}`),
+    404,
+    'not_found',
+  );
+  sent.length = 0;
+  const res = await request(as(user, 'tablet'), 'DELETE', `/v1/devices/${stolen}`);
+
+  assert.equal(res.statusCode, 204, res.body);
+  assert.deepEqual(sent, [{ in: `device:${stolen}`, disconnect: true }]);
+  const { devices } = (await request(as(user, 'tablet'), 'GET', '/v1/devices')).json();
+  assert.equal(devices.find((d) => d.id === stolen).signedIn, false);
+  await app.db.query('DELETE FROM users WHERE id = ?', [user.id]);
+});
+
 test('device and delegation routes need an access token', async () => {
   for (const [method, url] of [
     ['GET', '/v1/devices'],
     ['PATCH', `/v1/devices/${pc()}`],
+    ['DELETE', `/v1/devices/${pc()}`],
     ['GET', `/v1/devices/${pc()}/delegations`],
     ['PUT', `/v1/devices/${pc()}/delegations/${users.friend.id}`],
     ['DELETE', `/v1/devices/${pc()}/delegations/${users.friend.id}`],
@@ -457,6 +487,23 @@ test('device and delegation routes need an access token', async () => {
 });
 
 // The playing device goes offline (app closed)
+
+test('playing device offline: someone without a delegation gets 403, not the device state', async () => {
+  const room = await playingRoom('pc');
+  online.delete(`device:${pc()}`);
+
+  const pause = { playing: false, positionMs: 0 };
+  assertProblem(
+    await request(as(users.stranger), 'PUT', `/v1/rooms/${room.id}/playback`, pause),
+    403,
+    'not_delegated',
+  );
+  assertProblem(
+    await request(as(users.stranger), 'POST', `/v1/rooms/${room.id}/skip`),
+    403,
+    'not_delegated',
+  );
+});
 
 test('playing device offline: a friend gets 409, an owner device takes over', async () => {
   const room = await playingRoom('pc');

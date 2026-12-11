@@ -26,6 +26,7 @@ const mailer = {
 const limits = {
   login: { name: `login-${RUN}`, limit: 5, windowSeconds: 900 },
   loginIp: { name: `login-ip-${RUN}`, limit: 50, windowSeconds: 900 },
+  loginEmail: { name: `login-email-${RUN}`, limit: 50, windowSeconds: 900 },
   passwordReset: { name: `reset-${RUN}`, limit: 3, windowSeconds: 3600 },
   changePassword: { name: `change-${RUN}`, limit: 5, windowSeconds: 900 },
 };
@@ -198,6 +199,18 @@ test('changing the password signs out the other devices only', async () => {
   assertProblem(await refresh(other.refreshToken), 401, 'invalid_refresh_token');
   assert.deepEqual(closedRooms, [{ room: `device:${other.deviceId}`, close: true }]);
   assert.equal((await login(email('change'), NEW)).statusCode, 200);
+});
+
+test('a reset link sent before a password change no longer works', async () => {
+  const id = await createAccount('change-then-link');
+  const session = await newSession(id);
+  const token = await resetToken(email('change-then-link'));
+
+  const res = await change(session.accessToken, { currentPassword: OLD, newPassword: NEW });
+
+  assert.equal(res.statusCode, 204);
+  assertProblem(await confirm(token, 'yet another password'), 400, 'invalid_token');
+  assert.equal((await login(email('change-then-link'), NEW)).statusCode, 200);
 });
 
 test('a wrong current password is a 401, and the 6th failure a 429', async () => {

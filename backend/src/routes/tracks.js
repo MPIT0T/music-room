@@ -23,6 +23,7 @@ export default async function tracksRoutes(app) {
   };
 
   const searchLimit = rateLimit(app.limits.trackSearch, (request) => request.userId);
+  const streamLimit = rateLimit(app.limits.trackStream, (request) => request.userId);
 
   app.get('/v1/tracks', { schema: searchSchema, preHandler: searchLimit }, async (request) => {
     const { q, limit } = request.query;
@@ -39,22 +40,26 @@ export default async function tracksRoutes(app) {
       'and is never stored. 404 for an unknown id, 410 when Jamendo no longer serves the track.',
     security: [{ bearerAuth: [] }],
     params: trackParams,
-    response: { 200: streamResponse, ...problems(401, 404, 410, 502, 503) },
+    response: { 200: streamResponse, ...problems(401, 404, 410, 429, 502, 503) },
   };
 
-  app.get('/v1/tracks/:id/stream', { schema: streamSchema }, async (request, reply) => {
-    const track = trackId.safeParse(request.params.id).success
-      ? await findTrack(app.db, request.params.id)
-      : null;
-    if (track == null) throw new HttpProblem(404, 'track_not_found');
+  app.get(
+    '/v1/tracks/:id/stream',
+    { schema: streamSchema, preHandler: streamLimit },
+    async (request, reply) => {
+      const track = trackId.safeParse(request.params.id).success
+        ? await findTrack(app.db, request.params.id)
+        : null;
+      if (track == null) throw new HttpProblem(404, 'track_not_found');
 
-    const url = await app.music.getStreamUrl(track.providerTrackId);
-    if (url == null) {
-      throw new HttpProblem(410, 'track_unavailable', {
-        detail: 'The provider no longer serves this track',
-      });
-    }
+      const url = await app.music.getStreamUrl(track.providerTrackId);
+      if (url == null) {
+        throw new HttpProblem(410, 'track_unavailable', {
+          detail: 'The provider no longer serves this track',
+        });
+      }
 
-    return reply.header('cache-control', 'no-store').send({ url });
-  });
+      return reply.header('cache-control', 'no-store').send({ url });
+    },
+  );
 }

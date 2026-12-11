@@ -178,6 +178,34 @@ test('replaying an old token after the grace window revokes the device session',
   assert.equal(warn.userId, user.id);
 });
 
+test('a token stolen two rotations ago, replayed, still revokes the device', async () => {
+  const a = await newSession();
+  // the thief refreshes twice: A -> B -> C
+  const b = (await refresh(a.refreshToken)).json();
+  const c = (await refresh(b.refreshToken)).json();
+
+  // A is neither the current nor the previous token: only the history knows it
+  const res = await refresh(a.refreshToken);
+
+  assertProblem(res, 401, 'refresh_token_reused');
+  assert.equal((await deviceRow(a.deviceId)).refresh_hash, null);
+  assertProblem(await refresh(c.refreshToken), 401, 'invalid_refresh_token');
+  assert.deepEqual(closedRooms, [{ room: `device:${a.deviceId}`, close: true }]);
+});
+
+test('a new login on the device forgets its old tokens', async () => {
+  const a = await newSession();
+  await refresh(a.refreshToken);
+  const again = await withTransaction(app.db, (conn) =>
+    openSession(conn, app.tokens, { userId: user.id, device: DEVICE, deviceId: a.deviceId }),
+  );
+  secrets.push(again.accessToken, again.refreshToken);
+
+  // a token of the previous login is just unknown: it does not sign the new one out
+  assertProblem(await refresh(a.refreshToken), 401, 'invalid_refresh_token');
+  assert.equal((await refresh(again.refreshToken)).statusCode, 200);
+});
+
 test('an unknown refresh token gives 401 invalid_refresh_token', async () => {
   const res = await refresh(randomBytes(32).toString('base64url'));
 

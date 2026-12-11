@@ -1,5 +1,7 @@
 // Sessions: one row per device, holding a hashed refresh token. The access token (JWT) is
 // short-lived; the refresh token is rotated on each use and a replayed old one revokes the device.
+// Every rotated token stays in refresh_history until the next login of the device, so a
+// token stolen several rotations ago is still recognized when it comes back.
 import { createHash, randomBytes } from 'node:crypto';
 import { ACCESS_TOKEN_TTL_SECONDS } from './tokens.js';
 
@@ -40,7 +42,11 @@ export async function openSession(conn, tokens, { userId, device, deviceId }) {
        WHERE id = ? AND user_id = ?`,
       [...fields, refresh.hash, REFRESH_TOKEN_TTL_SECONDS, deviceId, userId],
     );
-    if (result.affectedRows === 1) id = deviceId;
+    if (result.affectedRows === 1) {
+      id = deviceId;
+      // A new login starts a new token family: the old tokens are now just unknown
+      await conn.query('DELETE FROM refresh_history WHERE device_id = ?', [id]);
+    }
   }
   if (!id) {
     const [[row]] = await conn.query(
@@ -60,7 +66,8 @@ export async function openSession(conn, tokens, { userId, device, deviceId }) {
 // Returns an outcome instead of throwing, so the "reused" revocation gets committed:
 // - rotated: new session; the old token is kept as previous_refresh_hash
 // - conflict: the previous token, replayed within the grace window
-// - reused: the previous token, replayed later: theft suspected, the device is signed out
+// - reused: the previous token replayed later, or an older one (refresh_history): theft
+//   suspected, the device is signed out
 // - invalid: unknown, expired or revoked
 export async function rotateSession(conn, tokens, refreshToken) {
   const hash = sha256(refreshToken);
@@ -75,7 +82,7 @@ export async function rotateSession(conn, tokens, refreshToken) {
      FOR UPDATE`,
     [hash, REFRESH_GRACE_SECONDS, hash, hash],
   );
-  if (!row) return { outcome: 'invalid' };
+  if (!row) return replayOfOlderToken(conn, hash);
   const ids = { userId: row.user_id, deviceId: row.id };
 
   if (!row.is_current) {
@@ -93,11 +100,34 @@ export async function rotateSession(conn, tokens, refreshToken) {
      WHERE id = ?`,
     [refresh.hash, REFRESH_TOKEN_TTL_SECONDS, row.id],
   );
+  // The token just used becomes previous_refresh_hash and joins the history (pruned past
+  // the refresh lifetime: such a token could not be used anyway)
+  await conn.query('INSERT INTO refresh_history (hash, device_id) VALUES (?, ?)', [hash, row.id]);
+  await conn.query(
+    'DELETE FROM refresh_history WHERE device_id = ? AND retired_at < NOW(3) - INTERVAL ? SECOND',
+    [row.id, REFRESH_TOKEN_TTL_SECONDS],
+  );
   return {
     outcome: 'rotated',
     ...ids,
     session: await sessionFor(tokens, { ...ids, refreshToken: refresh.token }),
   };
+}
+
+// A token rotated away two or more refreshes ago: whoever holds the current one may be a
+// thief, so the device is signed out (nothing to do if it already is)
+async function replayOfOlderToken(conn, hash) {
+  const [[row]] = await conn.query(
+    `SELECT d.id, d.user_id, d.refresh_hash IS NOT NULL AS signed_in
+     FROM refresh_history h JOIN devices d ON d.id = h.device_id
+     WHERE h.hash = ?
+     FOR UPDATE`,
+    [hash],
+  );
+  if (!row?.signed_in) return { outcome: 'invalid' };
+  const ids = { userId: row.user_id, deviceId: row.id };
+  await clearRefresh(conn, ids);
+  return { outcome: 'reused', ...ids };
 }
 
 // Signs a device out (logout, theft detection). The device row itself is kept.

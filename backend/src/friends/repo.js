@@ -39,6 +39,8 @@ export async function requestOrAccept(conn, userId, otherId) {
 }
 
 // Unfriend, refuse or cancel a request. Also removes the control delegations between the two.
+// Returns null when there was nothing to remove, else the delegations removed, so the caller
+// can tell both users.
 export async function removeFriendship(conn, userId, otherId) {
   const [result] = await conn.query(
     `
@@ -48,8 +50,19 @@ export async function removeFriendship(conn, userId, otherId) {
     [userId, otherId, userId, otherId],
   );
   if (result.affectedRows === 0) {
-    return false;
+    return null;
   }
+  // A multi-table DELETE has no RETURNING: read the rows first, locked until the commit
+  const [delegations] = await conn.query(
+    `
+    SELECT cd.device_id, d.user_id AS owner_id, cd.delegate_user_id
+    FROM control_delegations cd
+      JOIN devices d ON d.id = cd.device_id
+    WHERE (d.user_id = ? AND cd.delegate_user_id = ?)
+      OR (d.user_id = ? AND cd.delegate_user_id = ?)
+    FOR UPDATE`,
+    [userId, otherId, otherId, userId],
+  );
   await conn.query(
     `
     DELETE cd from control_delegations cd
@@ -58,7 +71,11 @@ export async function removeFriendship(conn, userId, otherId) {
       OR (d.user_id = ? AND cd.delegate_user_id = ?)`,
     [userId, otherId, otherId, userId],
   );
-  return true;
+  return delegations.map((row) => ({
+    deviceId: row.device_id,
+    ownerId: row.owner_id,
+    delegateId: row.delegate_user_id,
+  }));
 }
 
 function toUserSummary(row) {

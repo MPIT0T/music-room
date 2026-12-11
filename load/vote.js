@@ -1,13 +1,16 @@
-// Scenario: every virtual user votes in its room as fast as the API answers.
+// Scenario: every virtual user votes in its room, at the pace the API allows a real user.
 // First iteration: a vote for each queue item. Then: remove a vote and put it back.
 // At the end each item must count exactly one vote per user of its room: none lost, none doubled.
 import http from "k6/http";
-import { check, fail } from "k6";
+import { check, fail, sleep } from "k6";
 import { SharedArray } from "k6/data";
 import { Counter } from "k6/metrics";
 
 const API_URL = __ENV.API_URL ?? "http://api:3000";
 const VUS = Number(__ENV.VUS ?? 50);
+// An iteration is 2 calls (DELETE + PUT) and the API allows 60 vote calls per user per minute
+// (backend/src/security/limits.js): 2.5 s per iteration keeps every user under it, with margin.
+const PAUSE_SECONDS = 2.5;
 
 const data = JSON.parse(open("./.data.json"));
 const users = new SharedArray("users", () => data.users);
@@ -82,6 +85,7 @@ export default function () {
   const put = http.put(voteUrl(room.id, itemId), null, auth(user.token));
   votesSent.add(1);
   check(put, { "vote 204": (r) => r.status === 204 });
+  sleep(PAUSE_SECONDS);
 }
 
 // Every VU ran at least once, so each item must count the users of its room among the first VUS

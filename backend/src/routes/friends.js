@@ -20,6 +20,7 @@ import {
   searchResponse,
 } from '../friends/schemas.js';
 import { searchQuery } from '../tracks/schemas.js';
+import { emitDelegationsChanged } from '../delegation/events.js';
 
 export default async function friendsRoutes(app) {
   app.addHook('onRequest', requireAuth);
@@ -58,7 +59,8 @@ export default async function friendsRoutes(app) {
     description:
       'Idempotent: 204 even when there was nothing to remove. Removing a friend also removes ' +
       'every control delegation between the two accounts, in both directions. Both users ' +
-      'receive `friends.changed` with `status: "none"`.',
+      'receive `friends.changed` with `status: "none"`, and `delegations.changed` with ' +
+      '`status: "revoked"` for each delegation removed.',
     security: [{ bearerAuth: [] }],
     params: friendParams,
     response: {
@@ -68,11 +70,14 @@ export default async function friendsRoutes(app) {
   };
   app.delete('/v1/friends/:userId', { schema: deleteSchema }, async (request, reply) => {
     const { userId: otherId } = request.params;
-    const removed = await withTransaction(app.db, (conn) =>
+    const revoked = await withTransaction(app.db, (conn) =>
       removeFriendship(conn, request.userId, otherId),
     );
-    if (removed) {
+    if (revoked) {
       emitFriendsChanged(app.io, request.userId, otherId, 'none');
+      for (const delegation of revoked) {
+        emitDelegationsChanged(app.io, { ...delegation, status: 'revoked' });
+      }
     }
     return reply.code(204).send();
   });

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';
 import { canManage, canRemoveMember } from '../rooms/access.js';
-import { emitRoomChanged, removeUserFromChannel } from '../rooms/events.js';
+import { emitRoomChanged, emitRoomsChangedTo, removeUserFromChannel } from '../rooms/events.js';
 import { loadVisibleRoom } from '../rooms/guards.js';
 import { addMember, listMembers, removeMember } from '../rooms/repo.js';
 import { memberParams, membersResponse, roomParams } from '../rooms/schemas.js';
@@ -39,7 +39,8 @@ export default async function roomMembersRoutes(app) {
     description:
       'Owner only, idempotent: inviting someone already invited changes nothing. Any user can ' +
       'be invited by id, friend or not. 404 user_not_found for an unknown user, 409 is_owner ' +
-      'for the owner. Subscribers receive `room.changed` with `change: "members"`.',
+      'for the owner. Subscribers receive `room.changed` with `change: "members"`, and the ' +
+      'invited user `rooms.changed`.',
     security: [{ bearerAuth: [] }],
     params: memberParams,
     response: {
@@ -57,7 +58,10 @@ export default async function roomMembersRoutes(app) {
     }
 
     const added = await addMember(app.db, room.id, userId);
-    if (added) emitRoomChanged(app.io, room, 'members');
+    if (added) {
+      emitRoomChanged(app.io, room, 'members');
+      emitRoomsChangedTo(app.io, userId, room.id);
+    }
     return reply.code(204).send();
   });
 
@@ -87,6 +91,7 @@ export default async function roomMembersRoutes(app) {
     if (removed) {
       if (room.visibility === 'private') removeUserFromChannel(app.io, room.id, userId);
       emitRoomChanged(app.io, room, 'members');
+      emitRoomsChangedTo(app.io, userId, room.id);
     }
     return reply.code(204).send();
   });
