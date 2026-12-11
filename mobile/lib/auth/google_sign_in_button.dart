@@ -15,6 +15,22 @@ Future<void> _initGoogle() => _initialized ??= GoogleSignIn.instance.initialize(
   serverClientId: AppConfig.googleWebClientId,
 );
 
+/// What went wrong, in words that help fix it.
+@visibleForTesting
+String googleErrorMessage(GoogleSignInException e) {
+  final detail = e.description ?? '';
+  if (detail.startsWith('No credential')) {
+    return 'No Google account on this device. Add one in the system settings, then try again.';
+  }
+  final reason = detail.isEmpty ? e.code.name : detail;
+  return switch (e.code) {
+    GoogleSignInExceptionCode.clientConfigurationError ||
+    GoogleSignInExceptionCode.providerConfigurationError =>
+      'Google sign-in is not set up correctly on this device: $reason',
+    _ => 'Google sign-in failed: $reason',
+  };
+}
+
 /// "Continue with Google", the same button on every platform.
 /// Android: opens the account picker. Web: opens Google's sign-in page in a popup
 /// (One Tap is not used: Google stops showing it after it is closed a few times).
@@ -65,12 +81,13 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
         return;
       }
       await widget.onIdToken(idToken);
-    } catch (e) {
+    } on GoogleSignInException catch (e) {
       // Closing the account picker is a choice, not an error
-      final canceled =
-          e is GoogleSignInException &&
-          e.code == GoogleSignInExceptionCode.canceled;
-      if (!canceled) widget.onError('Google sign-in failed. Please try again.');
+      if (e.code != GoogleSignInExceptionCode.canceled) {
+        widget.onError(googleErrorMessage(e));
+      }
+    } catch (e) {
+      widget.onError('Google sign-in failed: $e');
     } finally {
       _stopWaiting();
     }

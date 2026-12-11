@@ -66,6 +66,7 @@ class _SignupScreenState extends State<SignupScreen> {
         fillHeight: true,
         child: Form(
           key: _formKey,
+          autovalidateMode: .onUserInteractionIfError,
           child: AutofillGroup(
             child: Column(
               mainAxisAlignment: .spaceBetween,

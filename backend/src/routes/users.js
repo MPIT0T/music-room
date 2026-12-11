@@ -25,12 +25,26 @@ const verifyBody = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 const resendBody = z.object({ email: emailField });
 
 export default async function usersRoutes(app) {
+  // A new verification link for an account that is not verified yet, null otherwise
+  async function renewVerification(email) {
+    const [[user]] = await app.db.query(
+      'SELECT id, display_name FROM users WHERE email = ? AND email_verified_at IS NULL',
+      [email],
+    );
+    if (!user) return null;
+    const token = await withTransaction(app.db, (conn) =>
+      issueEmailToken(conn, user.id, 'verify_email'),
+    );
+    return { displayName: user.display_name, token };
+  }
+
   const signupSchema = {
     tags: ['auth'],
     summary: 'Sign up with email and password',
     description:
-      'Sends a verification link, or an "already registered" notice when the email exists. ' +
-      'Same answer in both cases, so the route cannot be used to test which emails have an account.',
+      'Sends a verification link (again if the account exists but was never verified; its ' +
+      'password is unchanged), or an "already registered" notice. Same answer in every case, ' +
+      'so the route cannot be used to test which emails have an account.',
     body: signupBody,
     response: { 202: accepted, 429: problemSchema },
   };
@@ -43,21 +57,24 @@ export default async function usersRoutes(app) {
       const { email, password, displayName } = request.body;
       const passwordHash = await app.passwords.hash(password);
 
-      let token;
+      let verification;
       try {
-        token = await withTransaction(app.db, async (conn) => {
+        const token = await withTransaction(app.db, async (conn) => {
           const [[user]] = await conn.query(
             'INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?) RETURNING id',
             [email, passwordHash, displayName],
           );
           return issueEmailToken(conn, user.id, 'verify_email');
         });
+        verification = { displayName, token };
       } catch (err) {
         if (dbErrorProblem(err)?.code !== 'email_taken') throw err;
+        // Never verified: its owner needs the link again, not "you already have an account"
+        verification = await renewVerification(email);
       }
 
-      const sending = token
-        ? app.mailer.sendVerifyEmail(email, { displayName, token })
+      const sending = verification
+        ? app.mailer.sendVerifyEmail(email, verification)
         : app.mailer.sendAlreadyRegistered(email);
       sendInBackground(request, sending, 'signup');
 
@@ -102,19 +119,9 @@ export default async function usersRoutes(app) {
     { schema: resendSchema, preHandler: resendLimit },
     async (request, reply) => {
       const { email } = request.body;
-      const [[user]] = await app.db.query(
-        'SELECT id, display_name FROM users WHERE email = ? AND email_verified_at IS NULL',
-        [email],
-      );
-      if (user) {
-        const token = await withTransaction(app.db, (conn) =>
-          issueEmailToken(conn, user.id, 'verify_email'),
-        );
-        sendInBackground(
-          request,
-          app.mailer.sendVerifyEmail(email, { displayName: user.display_name, token }),
-          'resend',
-        );
+      const verification = await renewVerification(email);
+      if (verification) {
+        sendInBackground(request, app.mailer.sendVerifyEmail(email, verification), 'resend');
       }
       return reply.code(202).send();
     },

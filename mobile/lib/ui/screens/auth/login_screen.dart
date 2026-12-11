@@ -79,6 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
         fillHeight: true,
         child: Form(
           key: _formKey,
+          autovalidateMode: .onUserInteractionIfError,
           child: AutofillGroup(
             child: Column(
               mainAxisAlignment: .spaceEvenly,

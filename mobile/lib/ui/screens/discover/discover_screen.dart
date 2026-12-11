@@ -45,6 +45,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   // iBeacon scan, Android only
   List<Room> _nearby = [];
   bool _scanning = false;
+  bool _scanAsked =
+      false; // the automatic scan stays silent when it finds nothing
   String? _scanError;
 
   @override
@@ -101,6 +103,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (kIsWeb || _scanning) return;
     setState(() {
       _scanning = true;
+      _scanAsked = true;
       _scanError = null;
     });
     await _runScan();
@@ -178,15 +181,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
-  // Shown only while scanning, after a scan error, or when a beacon was heard
+  // Shown while scanning, after a scan error, when a beacon was heard, or to answer a
+  // scan the user asked for
   List<Widget> _nearbySection() {
-    if (!_scanning && _scanError == null && _nearby.isEmpty) return const [];
+    final nothing = !_scanning && _scanError == null && _nearby.isEmpty;
+    if (nothing && !_scanAsked) return const [];
     final tt = Theme.of(context).textTheme;
     return [
       Text('Nearby', style: tt.titleMedium),
       const SizedBox(height: Space.sm),
       if (_scanning) const LinearProgressIndicator(),
       if (_scanError != null) Text(_scanError!),
+      if (nothing) const Text('No room found nearby.'),
       for (final room in _nearby) ...[
         _card(room),
         const SizedBox(height: Space.cardGap),

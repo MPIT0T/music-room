@@ -119,10 +119,27 @@ test('a new email creates an unverified account and sends a verification link', 
   assert.notEqual(stored.token_hash, mail.data.token);
 });
 
+test('signing up again before verifying sends a new verification link', async () => {
+  const address = email('pending');
+  await signup({ email: address, password: PASSWORD, displayName: 'Max' });
+  await mailer.settle();
+  mailer.sent.length = 0;
+
+  const res = await signup({ email: address, password: PASSWORD, displayName: 'Max' });
+  await mailer.settle();
+
+  assert.equal(res.statusCode, 202);
+  assert.deepEqual(
+    mailer.sent.map((m) => m.type),
+    ['verify'],
+  );
+});
+
 test('an existing email gets the exact same answer, after the same work', async () => {
   const address = email('taken');
   const first = await signup({ email: address, password: PASSWORD, displayName: 'Max' });
   await mailer.settle();
+  await app.db.query('UPDATE users SET email_verified_at = NOW(3) WHERE email = ?', [address]);
   mailer.sent.length = 0;
   passwords.hashCalls = 0;
 

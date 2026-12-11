@@ -37,6 +37,10 @@ class RealtimeService {
 
   Stream<RealtimeEvent> get events => _events.stream;
 
+  /// An event the app noticed by itself (a delegation expired): screens react as if the
+  /// server had sent it.
+  void announce(String event) => _events.add(RealtimeEvent(event: event));
+
   void connect() {
     if (_socket != null) return;
 

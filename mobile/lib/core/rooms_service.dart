@@ -29,6 +29,7 @@ class RoomService {
     'room_limit_reached':
         'Free accounts host one room at a time. Delete it or go premium.',
     'not_found': 'This room does not exist anymore.',
+    'beacon_taken': 'Another room already uses this beacon number.',
     'forbidden': 'Only the owner of the room can do this.',
     'precondition_failed':
         'The room changed in the meantime. Close this and try again.',

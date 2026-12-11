@@ -17,8 +17,15 @@ class FakeFriendsService implements FriendsService {
   final actions = <String>[];
   FriendsFailure? failure;
 
+  bool offline = false;
+
   @override
-  Future<List<UserSummary>> list() async => List.of(friends);
+  Future<List<UserSummary>> list() async {
+    if (offline) {
+      throw const FriendsFailure('network_error', 'Cannot reach the server.');
+    }
+    return List.of(friends);
+  }
 
   @override
   Future<FriendRequests> requests() async =>
@@ -65,6 +72,16 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: FriendsScreen(service: service)));
     await tester.pumpAndSettle(); // waits for _load
   }
+
+  testWidgets('offline shows the error, not an empty friend list', (
+    tester,
+  ) async {
+    service.offline = true;
+    await open(tester);
+
+    expect(find.text('Cannot reach the server.'), findsOneWidget);
+    expect(find.text('No friends yet.'), findsNothing);
+  });
 
   testWidgets('shows requests received and friends', (tester) async {
     await open(tester);

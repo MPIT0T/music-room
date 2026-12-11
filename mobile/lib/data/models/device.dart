@@ -48,3 +48,32 @@ class Delegation {
         : DateTime.parse(j['expiresAt'] as String),
   );
 }
+
+/// A friend's device that I may control (GET /v1/delegations).
+class ControlledDevice {
+  const ControlledDevice({
+    required this.deviceId,
+    required this.deviceName,
+    required this.owner,
+    this.online = false,
+    this.expiresAt,
+  });
+
+  final String deviceId;
+  final String deviceName;
+  final UserSummary owner;
+  final bool online;
+
+  /// null: until the owner removes it
+  final DateTime? expiresAt;
+
+  factory ControlledDevice.fromJson(Map<String, dynamic> j) => ControlledDevice(
+    deviceId: j['deviceId'] as String,
+    deviceName: j['deviceName'] as String,
+    owner: UserSummary.fromJson(j['owner'] as Map<String, dynamic>),
+    online: j['online'] as bool? ?? false,
+    expiresAt: j['expiresAt'] == null
+        ? null
+        : DateTime.parse(j['expiresAt'] as String),
+  );
+}

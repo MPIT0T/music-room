@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:music_room/auth/session_store.dart';
 import 'package:music_room/core/api_client.dart';
+import 'package:music_room/core/client_info.dart';
 
 enum SignInResult { existing, created }
 
@@ -59,7 +60,7 @@ class AuthService {
       final res = await _api.postJson('/v1/sessions/oauth', {
         'provider': 'google',
         'idToken': idToken,
-        'device': currentDevice(),
+        'device': await currentDevice(),
         'deviceId': ?deviceId,
       });
       await _store.save(res.body);
@@ -77,7 +78,7 @@ class AuthService {
       final res = await _api.postJson('/v1/sessions', {
         'email': email.trim(),
         'password': password,
-        'device': currentDevice(),
+        'device': await currentDevice(),
         'deviceId': ?deviceId,
       });
       await _store.save(res.body);
@@ -182,10 +183,18 @@ class AuthService {
 
 /// The `device` object of the contract. kIsWeb first: dart:io Platform does not exist on web.
 @visibleForTesting
-Map<String, String> currentDevice() {
-  if (kIsWeb) return {'name': 'Web browser', 'platform': 'web'};
-  return switch (defaultTargetPlatform) {
-    TargetPlatform.iOS => {'name': 'iPhone', 'platform': 'ios'},
-    _ => {'name': 'Android phone', 'platform': 'android'},
-  };
+Future<Map<String, String>> currentDevice() async {
+  final (fallback, platform) = kIsWeb
+      ? ('Web browser', 'web')
+      : switch (defaultTargetPlatform) {
+          TargetPlatform.iOS => ('iPhone', 'ios'),
+          _ => ('Android phone', 'android'),
+        };
+  var name = fallback;
+  try {
+    name = await deviceModelName();
+  } catch (_) {
+    // No answer from the platform (tests): the generic name will do
+  }
+  return {'name': name, 'platform': platform};
 }

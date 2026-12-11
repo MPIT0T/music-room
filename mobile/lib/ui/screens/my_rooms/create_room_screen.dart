@@ -7,6 +7,7 @@ import 'package:music_room/data/models/room.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/location_service.dart';
 import 'package:music_room/core/services.dart';
+import 'package:music_room/ui/date_time.dart';
 import 'package:music_room/data/models/profile.dart';
 import 'package:music_room/profile/profile_service.dart';
 
@@ -74,28 +75,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     _descritpion.dispose();
     _radius.dispose();
     super.dispose();
-  }
-
-  Future<DateTime?> _pickDateTime(DateTime? current) async {
-    final now = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: current ?? now,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365)),
-    );
-    if (date == null || !mounted) return null;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(current ?? now),
-    );
-    if (time == null) return null;
-    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
-  }
-
-  String _format(DateTime d) {
-    final l = MaterialLocalizations.of(context);
-    return '${l.formatMediumDate(d)} ${l.formatTimeOfDay(TimeOfDay.fromDateTime(d))}';
   }
 
   Future<void> _locate() async {
@@ -284,10 +263,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                       leading: const Icon(Icons.event_available),
                       title: const Text('Starts'),
                       subtitle: Text(
-                        _start == null ? 'Pick a date' : _format(_start!),
+                        _start == null
+                            ? 'Pick a date'
+                            : formatDateTime(context, _start!),
                       ),
                       onTap: () async {
-                        final d = await _pickDateTime(_start);
+                        final d = await pickDateTime(context, _start);
                         if (d != null) setState(() => _start = d);
                       },
                     ),
@@ -295,10 +276,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                       leading: const Icon(Icons.event_busy),
                       title: const Text('Ends'),
                       subtitle: Text(
-                        _end == null ? 'Pick a date' : _format(_end!),
+                        _end == null
+                            ? 'Pick a date'
+                            : formatDateTime(context, _end!),
                       ),
                       onTap: () async {
-                        final d = await _pickDateTime(_end ?? _start);
+                        final d = await pickDateTime(context, _end ?? _start);
                         if (d != null) setState(() => _end = d);
                       },
                     ),

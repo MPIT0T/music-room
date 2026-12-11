@@ -32,6 +32,7 @@ class QueueService {
     'no_active_device': 'No device plays the sound of this room.',
     'not_delegated': 'You cannot control the player of this room.',
     'delegation_expired': 'Your control of this player has ended.',
+    'device_offline': 'The device that plays this room is offline.',
     'stale': 'The track already changed.',
     'rate_limited': 'Too many requests, wait a moment.',
     'network_error': 'Cannot reach the server. Check your connection.',

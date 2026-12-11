@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:music_room/core/realtime_service.dart';
+import 'package:music_room/ui/date_time.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/device.dart';
 import 'package:music_room/devices/devices_service.dart';
@@ -19,20 +23,35 @@ class _DevicesScreenState extends State<DevicesScreen> {
   DevicesService get _devices => widget.devices ?? devicesService;
 
   List<Device>? _list;
+  List<ControlledDevice> _controllable = [];
   String? _error;
+  late final StreamSubscription<RealtimeEvent> _eventsSub;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _eventsSub = realtimeService.events
+        .where(
+          (e) => e.event == 'delegations.changed' || e.event == 'reconnected',
+        )
+        .listen((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _eventsSub.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
     try {
       final list = await _devices.list();
+      final controllable = await _devices.controllable();
       if (mounted) {
         setState(() {
           _list = list;
+          _controllable = controllable;
           _error = null;
         });
       }
@@ -137,6 +156,28 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   ],
                 ),
               ),
+            if (_controllable.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+                child: Text(
+                  'Devices I can control',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              for (final d in _controllable)
+                ListTile(
+                  leading: const Icon(Icons.settings_remote_outlined),
+                  title: Text('${d.deviceName} (${d.owner.displayName})'),
+                  subtitle: Text(
+                    [
+                      d.online ? 'Online' : 'Offline',
+                      d.expiresAt == null
+                          ? 'Until removed'
+                          : 'Until ${formatDateTime(context, d.expiresAt!)}',
+                    ].join(' · '),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

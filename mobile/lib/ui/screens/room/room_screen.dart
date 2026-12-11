@@ -99,6 +99,11 @@ class _RoomScreenState extends State<RoomScreen> {
       return true;
     } on QueueFailure catch (e) {
       _showMessage(e.message);
+      // A refusal means the screen is out of date (delegation ended, track changed...)
+      if (e.code != 'network_error' && e.code != 'rate_limited') {
+        _load();
+        _loadPlayback();
+      }
     } on LocationFailure catch (e) {
       _showMessage(e.message);
     }

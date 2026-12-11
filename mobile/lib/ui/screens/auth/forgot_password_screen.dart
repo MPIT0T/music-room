@@ -53,6 +53,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         fillHeight: true,
         child: Form(
           key: _formKey,
+          autovalidateMode: .onUserInteractionIfError,
           child: Column(
             crossAxisAlignment: .stretch,
             children: [

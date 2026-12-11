@@ -39,6 +39,12 @@ class DevicesService {
     await _api.patchJson('/v1/devices/$deviceId', {'name': name});
   });
 
+  /// The devices my friends let me control, expired ones left out (GET /v1/delegations).
+  Future<List<ControlledDevice>> controllable() => _call(() async {
+    final res = await _api.get('/v1/delegations');
+    return _parse(res.body['delegations'], ControlledDevice.fromJson);
+  });
+
   /// Signs out one of my devices (DELETE /v1/devices/:id).
   Future<void> signOut(String deviceId) => _call(() async {
     await _api.delete('/v1/devices/$deviceId');
