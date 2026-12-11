@@ -33,7 +33,7 @@ export function clientHeader(value) {
   return clean === '' ? 'unknown' : clean.slice(0, MAX_HEADER_LENGTH);
 }
 
-// User-Agent sent by our apps: "MusicRoom/<version> (<platform>; <model>)"
+// Sent by our apps: "MusicRoom/<version> (<platform>; <model>)"
 const USER_AGENT = /^MusicRoom\/([^\s()]+) \((android|ios|web); ([^)]+)\)/;
 const MAX_USER_AGENT_LENGTH = 256;
 
@@ -47,6 +47,15 @@ export function parseUserAgent(value) {
     model: clientHeader(model),
     appVersion: clientHeader(appVersion),
   };
+}
+
+// Where our apps put that string: X-Client on the web (a page cannot set its User-Agent), the
+// socket handshake (no custom header on a browser WebSocket), User-Agent on mobile
+export function clientContext(headers, auth) {
+  const contexts = [headers?.['x-client'], auth?.client, headers?.['user-agent']].map(
+    parseUserAgent,
+  );
+  return contexts.find(({ platform }) => platform !== 'unknown') ?? contexts[0];
 }
 
 // pino options, passed to Fastify as `logger`
@@ -95,7 +104,7 @@ export const loggingOptions = {
   genReqId: () => randomUUID(),
   logController: new AppLogController(),
   childLoggerFactory(logger, bindings, opts, rawReq) {
-    return logger.child({ ...bindings, ...parseUserAgent(rawReq.headers['user-agent']) }, opts);
+    return logger.child({ ...bindings, ...clientContext(rawReq.headers) }, opts);
   },
 };
 

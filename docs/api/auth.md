@@ -1,10 +1,12 @@
-# Contrat d'API : authentification (v1.3)
+# Contrat d'API : authentification (v1.4)
 
 Statut : **proposition, phase 1**. Toute modification de ce contrat passe par une PR.
 
 v1.1 : `User-Agent` normalisé, limite sur le renvoi d'email, profil (`/v1/me`), changement de mot de passe, liaison Google, appareils.
 
 Révision v1.1 : `deviceId` à la connexion, pour qu'un appareil qui se reconnecte garde sa ligne `devices` et ses délégations.
+
+v1.4 : l'app web s'identifie avec `X-Client`, et toutes les apps avec `auth.client` dans le handshake Socket.IO (logs).
 
 v1.3 (sécurité) : plus de liaison Google automatique vers un compte qui a un mot de passe (`409 password_login_required`) ; `PUT /v1/me/oauth/google` exige `currentPassword`.
 
@@ -20,11 +22,12 @@ Base URL : `APP_BASE_URL` (dev : `http://localhost:3000`). Toutes les routes son
 |---|---|---|---|
 | `Content-Type` | oui si corps | `application/json` | |
 | `Authorization` | routes protégées | `Bearer <accessToken>` | identifie l'utilisateur |
-| `User-Agent` | recommandé | `MusicRoom/1.2.0 (android; Pixel 7)` | logs uniquement |
+| `User-Agent` | recommandé (mobile) | `MusicRoom/1.2.0 (android; Pixel 7)` | logs uniquement |
+| `X-Client` | recommandé (web) | `MusicRoom/1.2.0 (web; Chrome on Linux x86_64)` | logs uniquement |
 
-Format du `User-Agent` : `MusicRoom/<version> (<plateforme>; <modèle>)`, avec `<plateforme>` parmi `android`, `ios`, `web`. Le serveur en extrait la plateforme, le modèle et la version pour les logs (tronqués à 64 caractères, `unknown` si absents ou hors format). Ces valeurs servent au diagnostic, jamais à une décision de sécurité.
+Format commun à `User-Agent` et `X-Client` : `MusicRoom/<version> (<plateforme>; <modèle>)`, avec `<plateforme>` parmi `android`, `ios`, `web`. Le serveur en extrait la plateforme, le modèle et la version pour les logs (tronqués à 64 caractères, `unknown` si absents ou hors format). Ces valeurs servent au diagnostic, jamais à une décision de sécurité.
 
-Sur Flutter web, le navigateur interdit de modifier `User-Agent` : les logs indiqueront `unknown`. Ce n'est pas bloquant.
+Sur Flutter web, une page ne peut pas modifier `User-Agent` : l'app envoie la même chaîne dans `X-Client`, avec le navigateur et le système comme modèle. Si `X-Client` est absent ou hors format, le serveur lit `User-Agent`.
 
 Chaque réponse contient `X-Request-Id` (UUID généré par le serveur). L'app l'affiche dans les rapports de bug : il permet de retrouver la requête dans les logs. Un `X-Request-Id` envoyé par le client est ignoré.
 
@@ -545,8 +548,10 @@ Ce que verra un utilisateur sur la page de profil d'un autre, selon les groupes 
 Connexion avec l'access token dans le handshake :
 
 ```js
-io(APP_BASE_URL, { auth: { token: accessToken } });
+io(APP_BASE_URL, { auth: { token: accessToken, client: 'MusicRoom/1.2.0 (android; Pixel 7)' } });
 ```
+
+`client` est facultatif et sert uniquement aux logs : même format que `User-Agent`, sur toutes les plateformes (un navigateur ne peut pas ajouter d'en-tête à un WebSocket).
 
 | Cas | Résultat |
 |---|---|

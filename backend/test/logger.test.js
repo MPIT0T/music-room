@@ -74,6 +74,28 @@ test('the completion line has the route pattern, status, duration and client con
   assert.equal(line.appVersion, '1.2.0');
 });
 
+test('the web app is identified by X-Client, its User-Agent being the browser one', async (t) => {
+  const { app, completed } = await appWithCapturedLogs(t);
+  const browser = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36';
+  const send = (headers) =>
+    app.inject({ method: 'POST', url: '/v1/echo/42', headers, payload: {} });
+
+  await send({
+    'user-agent': browser,
+    'x-client': 'MusicRoom/1.2.0 (web; chrome on Linux x86_64)',
+  });
+  // An X-Client out of format does not hide a valid User-Agent
+  await send({ 'user-agent': 'MusicRoom/1.2.0 (android; Pixel 7)', 'x-client': 'nope' });
+
+  assert.deepEqual(
+    completed().map(({ platform, model, appVersion }) => [platform, model, appVersion]),
+    [
+      ['web', 'chrome on Linux x86_64', '1.2.0'],
+      ['android', 'Pixel 7', '1.2.0'],
+    ],
+  );
+});
+
 test('no secret reaches the logs, even when a route logs everything', async (t) => {
   const { app, raw } = await appWithCapturedLogs(t);
   const secrets = [

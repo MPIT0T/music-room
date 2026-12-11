@@ -1,5 +1,7 @@
 // Vote queue of a room (room_tracks): each item is 'queued', 'playing' or 'played'.
-// Order: most votes first, ties go to the oldest proposal. One vote per user per item.
+// Order: most votes first, ties go to the item that reached that count first (the date of
+// its latest vote), then to the oldest proposal. One vote per user per item.
+// listQueue and skip must sort alike: the first item shown is the next one played.
 import { withTransaction } from '../db/tx.js';
 import { publicTrack } from '../tracks/repo.js';
 
@@ -31,7 +33,9 @@ export async function listQueue(db, roomId, userId) {
        FROM room_tracks rt
        JOIN tracks t ON t.id = rt.track_id
       WHERE rt.room_id = ? AND rt.status <> 'played'
-      ORDER BY votes DESC, rt.created_at ASC, rt.id ASC`,
+      ORDER BY votes DESC,
+               (SELECT MAX(v.created_at) FROM votes v WHERE v.room_track_id = rt.id) ASC,
+               rt.created_at ASC, rt.id ASC`,
     [userId, roomId],
   );
   const playing = rows.find((row) => row.status === 'playing');
@@ -133,6 +137,7 @@ export async function skip(db, roomId, { expectedItemId } = {}) {
          FROM room_tracks rt
         WHERE rt.room_id = ? AND rt.status = 'queued'
         ORDER BY (SELECT COUNT(*) FROM votes v WHERE v.room_track_id = rt.id) DESC,
+                 (SELECT MAX(v.created_at) FROM votes v WHERE v.room_track_id = rt.id) ASC,
                  rt.created_at ASC, rt.id ASC
         LIMIT 1`,
       [roomId],

@@ -20,7 +20,8 @@ Events are sent once the write is saved and carry ids, not data: GET what they n
 Only \`room.playback\` carries the state itself.
 
 
-- **Connect** with the access token: \`io(url, { auth: { token } })\`. An invalid token is
+- **Connect** with the access token: \`io(url, { auth: { token, client } })\`. \`client\` is optional and
+  only logged: \`MusicRoom/<version> (<platform>; <model>)\`. An invalid token is
 
   refused with the error \`unauthorized\`. An account holds ${MAX_SOCKETS_PER_USER} sockets at most and
 

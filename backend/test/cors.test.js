@@ -32,6 +32,7 @@ test('the web app origin may call the API, with the headers it needs', async (t)
   assert.equal(res.statusCode, 204);
   assert.equal(res.headers['access-control-allow-origin'], WEB_APP);
   assert.match(res.headers['access-control-allow-headers'], /Authorization/);
+  assert.match(res.headers['access-control-allow-headers'], /X-Client/);
   assert.match(res.headers['access-control-allow-methods'], /DELETE/);
   // Without credentials: tokens are sent by the app in a header, never as cookies
   assert.equal(res.headers['access-control-allow-credentials'], undefined);
