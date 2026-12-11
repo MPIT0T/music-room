@@ -8,6 +8,7 @@ class Device {
     this.platform = 'android',
     this.online = false,
     this.current = false,
+    this.signedIn = true,
   });
 
   final String id;
@@ -15,6 +16,7 @@ class Device {
   final String platform;
   final bool online; // at least one socket of the device is connected
   final bool current; // the device that asked
+  final bool signedIn;
 
   factory Device.fromJson(Map<String, dynamic> j) => Device(
     id: j['id'] as String,
@@ -22,6 +24,7 @@ class Device {
     platform: j['platform'] as String? ?? 'android',
     online: j['online'] as bool? ?? false,
     current: j['current'] as bool? ?? false,
+    signedIn: j['signedIn'] as bool? ?? true,
   );
 }
 

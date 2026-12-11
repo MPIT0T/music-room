@@ -39,6 +39,11 @@ class DevicesService {
     await _api.patchJson('/v1/devices/$deviceId', {'name': name});
   });
 
+  /// Signs out one of my devices (DELETE /v1/devices/:id).
+  Future<void> signOut(String deviceId) => _call(() async {
+    await _api.delete('/v1/devices/$deviceId');
+  });
+
   /// Moves the sound of [roomId] to [deviceId], one of my online devices; owner only
   /// (PUT /v1/rooms/:id/playback/device).
   Future<void> playOn(String roomId, String deviceId) => _call(() async {

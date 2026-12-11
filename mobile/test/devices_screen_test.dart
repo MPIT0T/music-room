@@ -10,6 +10,7 @@ class FakeDevicesService implements DevicesService {
     const Device(id: 'd1', name: 'Alice PC', platform: 'web'),
   ];
   final renamed = <String>[];
+  final signedOut = <String>[];
   DevicesFailure? failure;
 
   @override
@@ -28,6 +29,9 @@ class FakeDevicesService implements DevicesService {
             : d,
     ];
   }
+
+  @override
+  Future<void> signOut(String deviceId) async => signedOut.add(deviceId);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -75,6 +79,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.renamed, isEmpty);
+  });
+
+  testWidgets('another device can be signed out, after confirmation', (
+    tester,
+  ) async {
+    await open(tester);
+
+    // Only one button: this device logs out from the settings
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pumpAndSettle();
+    expect(service.signedOut, isEmpty);
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(service.signedOut, ['d1']);
   });
 
   testWidgets('shows the reason when the list cannot be loaded', (
