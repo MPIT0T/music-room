@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,5 +69,30 @@ void main() {
     realtime.connect();
     await realtime.handleConnectError(refused);
     expect(refreshes, 2);
+  });
+
+  test('after an address change, the socket calls the new server', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final first = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final second = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => first.close(force: true));
+    addTearDown(() => second.close(force: true));
+    final server = ServerSettings();
+    await server.save('http://127.0.0.1:${first.port}');
+    final store = SessionStore();
+    final realtime = RealtimeService(
+      api: ApiClient(baseUrl: 'http://api.test', store: store),
+      server: server,
+      store: store,
+    );
+    addTearDown(realtime.disconnect);
+
+    realtime.connect();
+    await first.first.timeout(const Duration(seconds: 5));
+
+    await server.save('http://127.0.0.1:${second.port}');
+    realtime.reconnect();
+    final request = await second.first.timeout(const Duration(seconds: 5));
+    expect(request.uri.path, '/socket.io/');
   });
 }

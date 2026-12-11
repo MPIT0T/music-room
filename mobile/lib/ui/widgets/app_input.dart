@@ -1,6 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 
+/// Catches typos like "bad@" before calling the API, which has the final say.
+String? validateEmail(String? value) {
+  final email = value?.trim() ?? '';
+  if (email.isEmpty) return 'Enter your email';
+  if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+    return 'Enter a valid email address';
+  }
+  return null;
+}
+
 class AppInput extends StatelessWidget {
   const AppInput({
     super.key,

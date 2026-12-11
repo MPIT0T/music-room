@@ -355,9 +355,9 @@ const hours = (n) => new Date(Date.now() + n * 3600_000).toISOString();
 
 test('policy place_time: outside the window the queue is visible but frozen', async () => {
   const room = await createRoom(users.owner, {
-    name: 'Past party',
+    name: 'Tomorrow party',
     accessPolicy: 'place_time',
-    window: { start: '2020-01-01T16:00:00Z', end: '2020-01-01T18:00:00Z' },
+    window: { start: hours(24), end: hours(26) },
     place,
   });
   const [id] = await fill(room, 'a');

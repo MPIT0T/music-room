@@ -25,3 +25,9 @@ export async function consumeEmailToken(conn, token, type) {
   );
   return rows[0]?.valid ? rows[0].user_id : null;
 }
+
+// Drops the pending links of a type (a password changed in the app: a reset link sent
+// before must not set another one afterwards)
+export async function revokeEmailTokens(conn, userId, type) {
+  await conn.query('DELETE FROM email_tokens WHERE user_id = ? AND type = ?', [userId, type]);
+}

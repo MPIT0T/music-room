@@ -23,7 +23,7 @@ Base URL : `APP_BASE_URL` (dev : `http://localhost:3000`). Toutes les routes son
 | `Content-Type` | oui si corps | `application/json` | |
 | `Authorization` | routes protégées | `Bearer <accessToken>` | identifie l'utilisateur |
 | `User-Agent` | recommandé (mobile) | `MusicRoom/1.2.0 (android; Pixel 7)` | logs uniquement |
-| `X-Client` | recommandé (web) | `MusicRoom/1.2.0 (web; chrome on Linux x86_64)` | logs uniquement |
+| `X-Client` | recommandé (web) | `MusicRoom/1.2.0 (web; Chrome on Linux x86_64)` | logs uniquement |
 
 Format commun à `User-Agent` et `X-Client` : `MusicRoom/<version> (<plateforme>; <modèle>)`, avec `<plateforme>` parmi `android`, `ios`, `web`. Le serveur en extrait la plateforme, le modèle et la version pour les logs (tronqués à 64 caractères, `unknown` si absents ou hors format). Ces valeurs servent au diagnostic, jamais à une décision de sécurité.
 
@@ -155,7 +155,8 @@ Codes communs à toutes les routes :
 **Réponse `202 Accepted`**, corps vide, **dans tous les cas**, y compris si l'email existe déjà.
 
 - Nouvel email : le compte est créé et un email de vérification est envoyé (lien valable 24 h).
-- Email déjà utilisé : aucun compte créé ; le propriétaire reçoit un email « quelqu'un a essayé de créer un compte avec votre adresse ».
+- Email déjà utilisé par un compte **vérifié** : aucun compte créé ; le propriétaire reçoit un email « quelqu'un a essayé de créer un compte avec votre adresse ».
+- Email déjà utilisé par un compte **pas encore vérifié** (mail perdu, double appui) : aucun compte créé, un **nouveau lien de vérification** est envoyé, comme `resend`. Le mot de passe et le pseudo envoyés la 2e fois sont ignorés : on garde ceux de la 1re inscription.
 
 Pourquoi : répondre `409` dirait à n'importe qui quels emails ont un compte (énumération).
 
@@ -215,7 +216,7 @@ La limite est comptée **par email normalisé, que le compte existe ou non**. Si
 |---|---|---|
 | 401 | `invalid_credentials` | email inconnu **ou** mauvais mot de passe (même réponse, même temps de réponse) |
 | 403 | `email_not_verified` | mot de passe correct mais email non vérifié ; proposer « renvoyer l'email » |
-| 429 | `rate_limited` | 5 échecs / 15 min par couple IP + email, ou 50 échecs / 15 min par IP ; vérifié **avant** le mot de passe, donc même un mot de passe correct est refusé tant que la limite court |
+| 429 | `rate_limited` | 5 échecs / 15 min par couple IP + email, 50 échecs / 15 min par IP, ou 20 échecs / 15 min par email quelle que soit l'IP ; vérifié **avant** le mot de passe, donc même un mot de passe correct est refusé tant que la limite court |
 
 Un compte créé via Google sans mot de passe renvoie `invalid_credentials` : l'app propose « Continuer avec Google ».
 
@@ -381,7 +382,7 @@ Corps : uniquement les champs à modifier. `null` efface un champ facultatif.
 { "currentPassword": "correct horse battery", "newPassword": "another long passphrase" }
 ```
 
-**Réponse `204`.** Toutes les **autres** sessions sont révoquées ; celle de cet appareil reste valide.
+**Réponse `204`.** Toutes les **autres** sessions sont révoquées ; celle de cet appareil reste valide. Un lien de réinitialisation envoyé avant ne marche plus.
 
 | Status | `code` | Quand |
 |---|---|---|

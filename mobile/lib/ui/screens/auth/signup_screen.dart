@@ -66,6 +66,7 @@ class _SignupScreenState extends State<SignupScreen> {
         fillHeight: true,
         child: Form(
           key: _formKey,
+          autovalidateMode: .onUserInteractionIfError,
           child: AutofillGroup(
             child: Column(
               mainAxisAlignment: .spaceBetween,
@@ -76,6 +77,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 AppInput(
                   label: 'Display name',
                   controller: _name,
+                  maxLength: 50,
                   keyboardType: .text,
                   textInputAction: .next,
                   autofillHints: const [AutofillHints.name],
@@ -90,9 +92,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   keyboardType: .emailAddress,
                   textInputAction: .next,
                   autofillHints: const [AutofillHints.email],
-                  validator: (value) => (value == null || value.isEmpty)
-                      ? 'Enter your email'
-                      : null,
+                  validator: validateEmail,
                 ),
                 const SizedBox(height: Space.lg),
                 AppPasswordInput(

@@ -240,11 +240,13 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   final _formKey = GlobalKey<FormState>();
   final _current = TextEditingController();
   final _next = TextEditingController();
+  final _confirm = TextEditingController();
 
   @override
   void dispose() {
     _current.dispose();
     _next.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
@@ -259,6 +261,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       title: const Text('Change password'),
       content: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -282,6 +285,16 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                     ? '8 to 128 characters'
                     : null;
               },
+            ),
+            const SizedBox(height: Space.md),
+            TextFormField(
+              controller: _confirm,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Confirm new password',
+              ),
+              validator: (value) =>
+                  value == _next.text ? null : 'The passwords do not match',
               onFieldSubmitted: (_) => _submit(),
             ),
           ],

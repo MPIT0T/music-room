@@ -205,6 +205,12 @@ test('grant: friends only, never myself, never on a device that is not mine', as
     400,
     'expires_in_past',
   );
+  // year 10000 once UTC: past what the database stores, a 400 and not a 500
+  assertProblem(
+    await grant(as(users.owner), pc(), users.friend.id, { expiresAt: '9999-12-31T23:00:00-05:00' }),
+    400,
+    'validation_failed',
+  );
 });
 
 test('GET /v1/delegations: what I may control, expired ones left out', async () => {
@@ -292,6 +298,26 @@ test('a friend delegated on the playing device pauses and skips', async () => {
     (await request(as(users.friend), 'POST', `/v1/rooms/${room.id}/skip`)).statusCode,
     200,
   );
+});
+
+test('the playing device leaves the room: paused, and a delegate cannot restart it', async () => {
+  const room = await playingRoom('pc');
+  await grant(as(users.owner), pc(), users.friend.id);
+  const url = `/v1/rooms/${room.id}/playback`;
+  const play = { playing: true, positionMs: 0 };
+  assert.equal((await request(as(users.owner, 'pc'), 'PUT', url, play)).statusCode, 204);
+
+  // Another device leaving changes nothing
+  await request(as(users.owner, 'phone'), 'DELETE', `${url}/device`);
+  assert.equal((await request(as(users.friend), 'GET', url)).json().activeDeviceId, pc());
+
+  const res = await request(as(users.owner, 'pc'), 'DELETE', `${url}/device`);
+  assert.equal(res.statusCode, 204, res.body);
+  const state = (await request(as(users.friend), 'GET', url)).json();
+  assert.equal(state.activeDeviceId, null);
+  assert.equal(state.playback.playing, false);
+  assert.equal(state.canControl, false);
+  assertProblem(await request(as(users.friend), 'PUT', url, play), 403, 'no_active_device');
 });
 
 test('no delegation on the playing device, or an expired one: 403', async () => {

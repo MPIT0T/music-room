@@ -110,6 +110,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'old password');
     await tester.enterText(find.byType(TextFormField).at(1), 'new password');
+    // A typo in the confirmation sends nothing
+    await tester.enterText(find.byType(TextFormField).at(2), 'new pasword');
+    await tester.tap(find.widgetWithText(FilledButton, 'Change'));
+    await tester.pumpAndSettle();
+    expect(find.text('The passwords do not match'), findsOneWidget);
+    expect(auth.actions, isEmpty);
+
+    await tester.enterText(find.byType(TextFormField).at(2), 'new password');
     await tester.tap(find.widgetWithText(FilledButton, 'Change'));
     await tester.pumpAndSettle();
 

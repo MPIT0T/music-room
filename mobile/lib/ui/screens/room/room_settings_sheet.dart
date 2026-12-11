@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:music_room/core/beacon_scanner.dart';
+import 'package:music_room/core/location_service.dart';
 import 'package:music_room/core/rooms_service.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/profile.dart';
 import 'package:music_room/data/models/room.dart';
 import 'package:music_room/profile/profile_service.dart';
+import 'package:music_room/ui/date_time.dart';
 import 'package:music_room/ui/theme/tokens.dart';
 
-/// Lets the owner rename the room, change who sees it and who votes, or delete it.
+/// Lets the owner rename the room, change who sees it and who votes, set its beacon, its
+/// place and time, or delete it.
 /// True when the room was deleted: the screen showing it has nothing left to show.
-/// The place and time rules are set at creation and are not edited here.
 Future<bool> showRoomSettingsSheet(
   BuildContext context, {
   required Room room,
@@ -47,17 +50,33 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
   late String _policy = _room.accessPolicy;
   bool _busy = false;
   String? _error;
+  String? _nameError;
+
+  late final _beacon = TextEditingController(
+    text: _room.beaconMinor?.toString() ?? '',
+  );
+  // place_time only
+  late DateTime? _start = _room.windowStart?.toLocal();
+  late DateTime? _end = _room.windowEnd?.toLocal();
+  late double? _lat = _room.placeLat;
+  late double? _lng = _room.placeLon;
+  late final _radius = TextEditingController(
+    text: '${_room.placeRadius ?? 100}',
+  );
 
   // Unknown until loaded (or if loading fails): nothing is greyed, the server still refuses
   Plan? _plan;
 
+  bool get _isFree => _plan == Plan.free;
+
   // A free owner cannot pick a premium value, but a room made on premium keeps its own
   bool get _privateLocked =>
-      _plan == Plan.free && _room.visibility != RoomVisibility.private.name;
+      _isFree && _room.visibility != RoomVisibility.private.name;
   bool get _invitedLocked =>
-      _plan == Plan.free &&
+      _isFree &&
       !_placeTime &&
       _room.accessPolicy != AccessPolicy.invited.apiValue;
+  bool get _beaconLocked => _isFree && _room.beaconMinor == null;
 
   bool get _placeTime => _room.accessPolicy == AccessPolicy.placeTime.apiValue;
 
@@ -88,6 +107,8 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
   void dispose() {
     _name.dispose();
     _description.dispose();
+    _beacon.dispose();
+    _radius.dispose();
     super.dispose();
   }
 
@@ -100,7 +121,63 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
         'description': description.isEmpty ? null : description,
       if (_visibility != _room.visibility) 'visibility': _visibility,
       if (_policy != _room.accessPolicy) 'accessPolicy': _policy,
+      if (_beacon.text.trim() != (_room.beaconMinor?.toString() ?? ''))
+        'beaconMinor': int.tryParse(_beacon.text.trim()),
+      if (_placeTime && _windowChanged)
+        'window': {
+          'start': _start!.toUtc().toIso8601String(),
+          'end': _end!.toUtc().toIso8601String(),
+        },
+      if (_placeTime && _placeChanged)
+        'place': {'lat': _lat, 'lng': _lng, 'radiusM': int.parse(_radius.text)},
     };
+  }
+
+  bool get _windowChanged =>
+      _start != null &&
+      _end != null &&
+      (_room.windowStart == null ||
+          _room.windowEnd == null ||
+          !_start!.isAtSameMomentAs(_room.windowStart!) ||
+          !_end!.isAtSameMomentAs(_room.windowEnd!));
+
+  bool get _placeChanged =>
+      _lat != null &&
+      _lng != null &&
+      (_lat != _room.placeLat ||
+          _lng != _room.placeLon ||
+          int.tryParse(_radius.text) != _room.placeRadius);
+
+  // What the API would refuse, said before calling it
+  String? _invalid() {
+    final beacon = _beacon.text.trim();
+    final minor = int.tryParse(beacon);
+    if (beacon.isNotEmpty && (minor == null || minor < 0 || minor > 65535)) {
+      return 'Beacon number: 0 to 65535';
+    }
+    if (!_placeTime) return null;
+    if (_start != null && _end != null && !_end!.isAfter(_start!)) {
+      return 'The end must be after the start';
+    }
+    final radius = int.tryParse(_radius.text);
+    if (radius == null || radius < 10 || radius > 50000) {
+      return 'Radius: 10 to 50000 meters';
+    }
+    return null;
+  }
+
+  Future<void> _moveHere() async {
+    try {
+      final position = await locationService.current();
+      if (!mounted) return;
+      setState(() {
+        _lat = position.latitude;
+        _lng = position.longitude;
+        _error = null;
+      });
+    } on LocationFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
   }
 
   Future<void> _run(Future<void> Function() action, {bool? popWith}) async {
@@ -119,6 +196,12 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
   }
 
   Future<void> _save() {
+    final nameError = _name.text.trim().isEmpty ? 'Enter a room name' : null;
+    setState(() => _nameError = nameError);
+    if (nameError != null) return Future.value();
+    final invalid = _invalid();
+    setState(() => _error = invalid);
+    if (invalid != null) return Future.value();
     final changes = _changes();
     if (changes.isEmpty) {
       Navigator.of(context).pop(false);
@@ -166,11 +249,16 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
           const SizedBox(height: Space.lg),
           TextField(
             controller: _name,
-            decoration: const InputDecoration(labelText: 'Name'),
+            maxLength: 100,
+            decoration: InputDecoration(
+              labelText: 'Name',
+              errorText: _nameError,
+            ),
           ),
           const SizedBox(height: Space.md),
           TextField(
             controller: _description,
+            maxLength: 1000,
             decoration: const InputDecoration(labelText: 'Description'),
           ),
           const SizedBox(height: Space.lg),
@@ -192,12 +280,52 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
             onSelectionChanged: (s) => setState(() => _visibility = s.first),
           ),
           const SizedBox(height: Space.md),
-          if (_placeTime)
-            const Text(
-              'Votes count only nearby, during a time window. '
-              'These rules are set when the room is created.',
-            )
-          else
+          if (_placeTime) ...[
+            const Text('Votes count only nearby, during a time window.'),
+            ListTile(
+              leading: const Icon(Icons.event_available),
+              title: const Text('Starts'),
+              subtitle: Text(
+                _start == null
+                    ? 'Pick a date'
+                    : formatDateTime(context, _start!),
+              ),
+              onTap: () async {
+                final d = await pickDateTime(context, _start);
+                if (d != null) setState(() => _start = d);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_busy),
+              title: const Text('Ends'),
+              subtitle: Text(
+                _end == null ? 'Pick a date' : formatDateTime(context, _end!),
+              ),
+              onTap: () async {
+                final d = await pickDateTime(context, _end ?? _start);
+                if (d != null) setState(() => _end = d);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.place_outlined),
+              title: const Text('Place'),
+              subtitle: Text(
+                _lat != _room.placeLat || _lng != _room.placeLon
+                    ? 'Moved to your current position'
+                    : 'Unchanged',
+              ),
+              trailing: IconButton(
+                tooltip: 'Use my position',
+                icon: const Icon(Icons.my_location),
+                onPressed: _moveHere,
+              ),
+            ),
+            TextField(
+              controller: _radius,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Radius (meters)'),
+            ),
+          ] else
             SegmentedButton<String>(
               segments: [
                 const ButtonSegment(
@@ -219,6 +347,20 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
             const SizedBox(height: Space.md),
             const Text('Private rooms and voting rules need premium'),
           ],
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: _beacon,
+            enabled: !_beaconLocked,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: _beaconLocked
+                  ? 'Beacon number · Premium'
+                  : 'Beacon number (optional)',
+              helperText:
+                  'People near an iBeacon with UUID $beaconUuid and this minor find the room (public rooms).',
+              helperMaxLines: 3,
+            ),
+          ),
           if (_error != null) ...[
             const SizedBox(height: Space.md),
             Text(_error!, style: TextStyle(color: scheme.error)),

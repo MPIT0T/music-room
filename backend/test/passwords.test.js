@@ -201,6 +201,18 @@ test('changing the password signs out the other devices only', async () => {
   assert.equal((await login(email('change'), NEW)).statusCode, 200);
 });
 
+test('a reset link sent before a password change no longer works', async () => {
+  const id = await createAccount('change-then-link');
+  const session = await newSession(id);
+  const token = await resetToken(email('change-then-link'));
+
+  const res = await change(session.accessToken, { currentPassword: OLD, newPassword: NEW });
+
+  assert.equal(res.statusCode, 204);
+  assertProblem(await confirm(token, 'yet another password'), 400, 'invalid_token');
+  assert.equal((await login(email('change-then-link'), NEW)).statusCode, 200);
+});
+
 test('a wrong current password is a 401, and the 6th failure a 429', async () => {
   const id = await createAccount('guess');
   const { accessToken } = await newSession(id);

@@ -80,4 +80,13 @@ void main() {
     expect(find.text('Private'), findsOneWidget);
     expect(find.textContaining('Premium'), findsNothing);
   });
+
+  testWidgets('an empty name is refused on the field', (tester) async {
+    await open(tester, Plan.premium);
+
+    await tester.tap(find.text('Create room'));
+    await tester.pump();
+
+    expect(find.text('Enter a room name'), findsOneWidget);
+  });
 }

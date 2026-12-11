@@ -123,6 +123,19 @@ void main() {
     expect(find.text('Room settings'), findsNothing);
   });
 
+  testWidgets('a beacon number can be set', (tester) async {
+    await open(tester, room());
+
+    final field = find.widgetWithText(TextField, 'Beacon number (optional)');
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '42');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(service.updates.single, {'beaconMinor': 42});
+  });
+
   testWidgets('erasing the description sends null', (tester) async {
     await open(tester, room(description: 'Friday'));
 
@@ -170,6 +183,8 @@ void main() {
     await tester.tap(find.text('Invited vote · Premium'));
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Chill');
     await tester.pump();
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -194,12 +209,13 @@ void main() {
     expect(service.updates.single, {'visibility': 'public'});
   });
 
-  testWidgets('a place and time room keeps its rules and shows no policy', (
+  testWidgets('a place and time room edits its rules and shows no policy', (
     tester,
   ) async {
     await open(tester, room(policy: 'place_time'));
 
-    expect(find.textContaining('set when the room is created'), findsOneWidget);
+    expect(find.text('Starts'), findsOneWidget);
+    expect(find.text('Radius (meters)'), findsOneWidget);
     expect(find.text('Invited vote'), findsNothing);
   });
 

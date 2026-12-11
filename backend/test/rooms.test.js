@@ -121,7 +121,7 @@ test('POST /v1/rooms stores every field, window dates and place included', async
     description: 'Rock only',
     visibility: 'private',
     accessPolicy: 'place_time',
-    window: { start: '2026-11-01T20:00:00+01:00', end: '2026-11-02T02:00:00+01:00' },
+    window: { start: '2030-11-01T20:00:00+01:00', end: '2030-11-02T02:00:00+01:00' },
     place: { lat: 45.7578, lng: 4.832, radiusM: 200 },
   });
 
@@ -133,8 +133,8 @@ test('POST /v1/rooms stores every field, window dates and place included', async
   assert.deepEqual(room.place, { lat: 45.7578, lng: 4.832, radiusM: 200 });
   // Sent with an offset, stored and returned in UTC
   assert.deepEqual(room.window, {
-    start: '2026-11-01T19:00:00.000Z',
-    end: '2026-11-02T01:00:00.000Z',
+    start: '2030-11-01T19:00:00.000Z',
+    end: '2030-11-02T01:00:00.000Z',
   });
 });
 
@@ -152,10 +152,31 @@ test('POST /v1/rooms refuses invalid bodies with 400 naming the field', async ()
     [{ name: 'Room', place: { lat: 91, lng: 0, radiusM: 100 } }, 'place.lat'],
     [{ name: 'Room', place: { lat: 0, lng: 0, radiusM: 1 } }, 'place.radiusM'],
     [{ name: 'Room', window: { start: 'tomorrow', end: 'later' } }, 'window.start'],
+    [{ name: '\u200B' }, 'name'],
+    [{ name: '\u200D\u200D' }, 'name'],
+    [{ name: 'Ro\u2060om' }, 'name'],
+    // out of what the database stores: year 30 once broke every room list with a 500
+    [
+      { name: 'Room', window: { start: '0030-01-01T00:00:00Z', end: '2030-01-01T00:00:00Z' } },
+      'window.start',
+    ],
+    [
+      { name: 'Room', window: { start: '0001-01-01T00:00:00Z', end: '2030-01-01T00:00:00Z' } },
+      'window.start',
+    ],
+    [
+      { name: 'Room', window: { start: '2030-01-01T00:00:00Z', end: '9999-12-31T23:00:00-05:00' } },
+      'window.end',
+    ],
+    // already over: nobody could ever vote in it
+    [
+      { name: 'Room', window: { start: '2020-01-01T16:00:00Z', end: '2020-01-01T18:00:00Z' } },
+      'window.end',
+    ],
     [
       {
         name: 'Room',
-        window: { start: '2026-11-01T20:00:00Z', end: '2026-11-01T20:00:00Z' },
+        window: { start: '2030-11-01T20:00:00Z', end: '2030-11-01T20:00:00Z' },
       },
       'window.end',
     ],
@@ -169,6 +190,18 @@ test('POST /v1/rooms refuses invalid bodies with 400 naming the field', async ()
       `${JSON.stringify(payload)} should fail on ${path}, got ${JSON.stringify(body.errors)}`,
     );
   }
+});
+
+test('names keep emojis built with joiners', async () => {
+  const res = await createRoom(users.owner, {
+    name: 'Family \u{1F468}\u200D\u{1F469}\u200D\u{1F467}',
+  });
+  assert.equal(res.statusCode, 201);
+  await app.inject({
+    method: 'DELETE',
+    url: `/v1/rooms/${res.json().id}`,
+    headers: auth(users.owner),
+  });
 });
 
 test('POST and GET /v1/rooms need an access token', async () => {
@@ -433,7 +466,7 @@ test('PATCH /v1/rooms/:id can clear the description and switch to place_time', a
     {
       description: null,
       accessPolicy: 'place_time',
-      window: { start: '2026-12-31T21:00:00Z', end: '2027-01-01T03:00:00Z' },
+      window: { start: '2030-12-31T21:00:00Z', end: '2031-01-01T03:00:00Z' },
       place: { lat: 45.7578, lng: 4.832, radiusM: 200 },
     },
     '"0"',
@@ -444,8 +477,8 @@ test('PATCH /v1/rooms/:id can clear the description and switch to place_time', a
   assert.equal(res.json().accessPolicy, 'place_time');
   assert.deepEqual(res.json().place, { lat: 45.7578, lng: 4.832, radiusM: 200 });
   assert.deepEqual(res.json().window, {
-    start: '2026-12-31T21:00:00.000Z',
-    end: '2027-01-01T03:00:00.000Z',
+    start: '2030-12-31T21:00:00.000Z',
+    end: '2031-01-01T03:00:00.000Z',
   });
 });
 
@@ -519,7 +552,7 @@ test('PATCH /v1/rooms/:id checks the rules on the room as it would be stored', a
     await createRoom(users.owner, {
       name: 'Timed',
       accessPolicy: 'place_time',
-      window: { start: '2026-11-01T20:00:00Z', end: '2026-11-01T23:00:00Z' },
+      window: { start: '2030-11-01T20:00:00Z', end: '2030-11-01T23:00:00Z' },
       place: { lat: 45.7578, lng: 4.832, radiusM: 200 },
     })
   ).json();
@@ -532,7 +565,7 @@ test('PATCH /v1/rooms/:id checks the rules on the room as it would be stored', a
     [plain.id, { accessPolicy: 'place_time' }, 'place'],
     [
       plain.id,
-      { window: { start: '2026-11-01T20:00:00Z', end: '2026-11-01T19:00:00Z' } },
+      { window: { start: '2030-11-01T20:00:00Z', end: '2030-11-01T19:00:00Z' } },
       'window.end',
     ],
     [plain.id, {}, ''],

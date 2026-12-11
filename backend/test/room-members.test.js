@@ -90,12 +90,14 @@ test('the owner invites a user by id, friend or not: they can now see the privat
   assert.equal(list[0].displayName, users.guest.displayName);
   assert.match(list[0].joinedAt, /Z$/);
 
+  // the guest is not subscribed to the room yet: rooms.changed refreshes their list
   assert.deepEqual(sent, [
     {
       to: `room:${room.id}`,
       event: 'room.changed',
       data: { roomId: room.id, version: room.version, change: 'members' },
     },
+    { to: `user:${users.guest.id}`, event: 'rooms.changed', data: { roomId: room.id } },
   ]);
 });
 
@@ -161,6 +163,7 @@ test('the owner removes a member of a private room: the room and its live feed a
       event: 'room.changed',
       data: { roomId: room.id, version: room.version, change: 'members' },
     },
+    { to: `user:${users.guest.id}`, event: 'rooms.changed', data: { roomId: room.id } },
   ]);
 });
 
@@ -173,7 +176,7 @@ test('removed from a public room: still sees it, keeps the live feed', async () 
   assert.equal((await getRoom(users.guest, room.id)).statusCode, 200);
   assert.deepEqual(
     sent.map((entry) => entry.event ?? 'leave'),
-    ['room.changed'],
+    ['room.changed', 'rooms.changed'],
   );
 });
 

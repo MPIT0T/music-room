@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_room/data/models/device.dart';
+import 'package:music_room/data/models/friend.dart';
 import 'package:music_room/devices/devices_service.dart';
 import 'package:music_room/ui/screens/profile/devices_screen.dart';
 
@@ -10,6 +11,8 @@ class FakeDevicesService implements DevicesService {
     const Device(id: 'd1', name: 'Alice PC', platform: 'web'),
   ];
   final renamed = <String>[];
+  final signedOut = <String>[];
+  var controlled = <ControlledDevice>[];
   DevicesFailure? failure;
 
   @override
@@ -28,6 +31,12 @@ class FakeDevicesService implements DevicesService {
             : d,
     ];
   }
+
+  @override
+  Future<List<ControlledDevice>> controllable() async => controlled;
+
+  @override
+  Future<void> signOut(String deviceId) async => signedOut.add(deviceId);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -75,6 +84,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.renamed, isEmpty);
+  });
+
+  testWidgets('another device can be signed out, after confirmation', (
+    tester,
+  ) async {
+    await open(tester);
+
+    // Only one button: this device logs out from the settings
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pumpAndSettle();
+    expect(service.signedOut, isEmpty);
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+
+    expect(service.signedOut, ['d1']);
+  });
+
+  testWidgets('lists the devices my friends let me control', (tester) async {
+    service.controlled = const [
+      ControlledDevice(
+        deviceId: 'x',
+        deviceName: 'Bob TV',
+        owner: UserSummary(userId: 'b', displayName: 'Bob'),
+      ),
+    ];
+    await open(tester);
+
+    expect(find.text('Devices I can control'), findsOneWidget);
+    expect(find.text('Bob TV (Bob)'), findsOneWidget);
+    expect(find.text('Offline · Until removed'), findsOneWidget);
   });
 
   testWidgets('shows the reason when the list cannot be loaded', (

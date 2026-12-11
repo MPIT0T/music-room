@@ -30,11 +30,13 @@ class _ServerSettingsDialogState extends State<_ServerSettingsDialog> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     await serverSettings.save(_url.text);
+    realtimeService.reconnect();
     if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _reset() async {
     await serverSettings.reset();
+    realtimeService.reconnect();
     if (mounted) Navigator.of(context).pop();
   }
 

@@ -6,7 +6,7 @@ export function escapeHtml(value) {
 }
 
 function render({ subject, greeting, paragraphs, action }) {
-  const text = [greeting, ...paragraphs, action && `${action.label} : ${action.url}`]
+  const text = [greeting, ...paragraphs, action && `${action.label}: ${action.url}`]
     .filter(Boolean)
     .join('\n\n');
   const html = [
@@ -21,38 +21,38 @@ function render({ subject, greeting, paragraphs, action }) {
 
 export function verifyEmail({ displayName, link }) {
   return render({
-    subject: 'Confirme ton adresse email',
-    greeting: `Bonjour ${displayName},`,
+    subject: 'Confirm your email address',
+    greeting: `Hello ${displayName},`,
     paragraphs: [
-      'Bienvenue sur Music Room ! Confirme ton adresse pour pouvoir te connecter.',
-      'Ce lien expire dans 24 heures.',
+      'Welcome to Music Room! Confirm your address to be able to log in.',
+      'This link expires in 24 hours.',
     ],
-    action: { label: 'Confirmer mon adresse', url: link },
+    action: { label: 'Confirm my address', url: link },
   });
 }
 
 // Sent on sign-up with an existing email, so the API answer does not reveal which emails exist
 export function alreadyRegistered() {
   return render({
-    subject: 'Tentative d’inscription avec ton adresse',
-    greeting: 'Bonjour,',
+    subject: 'Sign-up attempt with your address',
+    greeting: 'Hello,',
     paragraphs: [
-      'Quelqu’un (peut-être toi) a essayé de créer un compte Music Room avec cette adresse, mais tu en as déjà un.',
-      'Si tu as oublié ton mot de passe, utilise « Mot de passe oublié » dans l’app.',
-      'Si ce n’était pas toi, ignore cet email : ton compte n’a pas changé.',
+      'Someone (maybe you) tried to create a Music Room account with this address, but you already have one.',
+      'If you forgot your password, use "Forgot password" in the app.',
+      'If it was not you, ignore this email: your account has not changed.',
     ],
   });
 }
 
 export function passwordReset({ link }) {
   return render({
-    subject: 'Réinitialise ton mot de passe',
-    greeting: 'Bonjour,',
+    subject: 'Reset your password',
+    greeting: 'Hello,',
     paragraphs: [
-      'Tu as demandé à réinitialiser ton mot de passe Music Room.',
-      'Ce lien expire dans 1 heure et ne fonctionne qu’une fois.',
-      'Si ce n’était pas toi, ignore cet email : ton mot de passe ne change pas.',
+      'You asked to reset your Music Room password.',
+      'This link expires in 1 hour and works only once.',
+      'If it was not you, ignore this email: your password does not change.',
     ],
-    action: { label: 'Choisir un nouveau mot de passe', url: link },
+    action: { label: 'Choose a new password', url: link },
   });
 }

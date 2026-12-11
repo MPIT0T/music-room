@@ -22,6 +22,12 @@ export function emitRoomsChanged(io, room, previous = room) {
   }
 }
 
+// Tells one user their room list changed: invited to a room, or removed from it. They are
+// not subscribed to the room yet (or any more), so room.changed would not reach them.
+export function emitRoomsChangedTo(io, userId, roomId) {
+  io?.to(`user:${userId}`).emit('rooms.changed', { roomId });
+}
+
 // New playback state (null when nothing plays)
 export function emitPlayback(io, roomId, playback, activeDeviceId = null) {
   io?.to(channel(roomId)).emit('room.playback', { roomId, playback, activeDeviceId });

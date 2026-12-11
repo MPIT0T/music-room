@@ -153,6 +153,17 @@ void main() {
     expect(find.text('room r4'), findsOneWidget);
   });
 
+  testWidgets('a scan the user asked for says when nothing is found', (
+    tester,
+  ) async {
+    await open(tester);
+
+    await tester.tap(find.byTooltip('Find rooms nearby'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No room found nearby.'), findsOneWidget);
+  });
+
   testWidgets('hides the Nearby section when no beacon is heard', (
     tester,
   ) async {
