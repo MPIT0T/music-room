@@ -21,6 +21,7 @@ class CreateRoomScreen extends StatefulWidget {
 }
 
 class _CreateRoomScreenState extends State<CreateRoomScreen> {
+  final _nameForm = GlobalKey<FormState>();
   final TextEditingController _name = TextEditingController();
   final TextEditingController _descritpion = TextEditingController();
 
@@ -137,6 +138,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   }
 
   Future<void> _submit() async {
+    if (!_nameForm.currentState!.validate()) return;
     final isPlaceTime = _policy == AccessPolicy.placeTime;
     try {
       setState(() => _isLoading = true);
@@ -206,11 +208,22 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                         setState(() => _visibility = s.first),
                   ),
                   const SizedBox(height: Space.sm),
-                  AppInput(label: 'Name', controller: _name),
+                  Form(
+                    key: _nameForm,
+                    child: AppInput(
+                      label: 'Name',
+                      controller: _name,
+                      maxLength: 100,
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? 'Enter a room name'
+                          : null,
+                    ),
+                  ),
                   const SizedBox(height: Space.lg),
                   AppInput(
                     label: 'Description (optional)',
                     controller: _descritpion,
+                    maxLength: 1000,
                   ),
                   const SizedBox(height: Space.lg),
                   RadioGroup(

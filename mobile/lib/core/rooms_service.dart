@@ -32,9 +32,16 @@ class RoomService {
     'forbidden': 'Only the owner of the room can do this.',
     'precondition_failed':
         'The room changed in the meantime. Close this and try again.',
-    'validation_failed': 'Error validation failed',
-    'network_error': 'Error network',
-    'unauthorized': 'Error unauthorized',
+    'validation_failed': 'Some fields are invalid. Check the form.',
+    'network_error': 'Cannot reach the server. Check your connection.',
+    'unauthorized': 'Your session has expired. Log in again.',
+    'rate_limited': 'Too many attempts. Please wait a few minutes.',
+  };
+
+  static const _fieldMessages = {
+    'name': 'The room name needs 1 to 100 characters, without special control characters.',
+    'description': 'The description is limited to 1000 characters, without special control characters.',
+    'window.end': 'The end must be after the start.',
   };
 
   Future<Room> createRoom(
@@ -117,7 +124,9 @@ class RoomService {
     } on ApiException catch (e) {
       throw RoomFailure(
         e.code,
-        _messages[e.code] ?? 'Something went wrong. Please try again.',
+        _fieldMessages[e.fields.firstOrNull] ??
+            _messages[e.code] ??
+            'Something went wrong. Please try again.',
       );
     }
   }

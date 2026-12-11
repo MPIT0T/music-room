@@ -47,6 +47,7 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
   late String _policy = _room.accessPolicy;
   bool _busy = false;
   String? _error;
+  String? _nameError;
 
   // Unknown until loaded (or if loading fails): nothing is greyed, the server still refuses
   Plan? _plan;
@@ -117,6 +118,9 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
   }
 
   Future<void> _save() {
+    final nameError = _name.text.trim().isEmpty ? 'Enter a room name' : null;
+    setState(() => _nameError = nameError);
+    if (nameError != null) return Future.value();
     final changes = _changes();
     if (changes.isEmpty) {
       Navigator.of(context).pop(false);
@@ -164,11 +168,16 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
           const SizedBox(height: Space.lg),
           TextField(
             controller: _name,
-            decoration: const InputDecoration(labelText: 'Name'),
+            maxLength: 100,
+            decoration: InputDecoration(
+              labelText: 'Name',
+              errorText: _nameError,
+            ),
           ),
           const SizedBox(height: Space.md),
           TextField(
             controller: _description,
+            maxLength: 1000,
             decoration: const InputDecoration(labelText: 'Description'),
           ),
           const SizedBox(height: Space.lg),
