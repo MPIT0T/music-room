@@ -53,6 +53,7 @@ Only \`room.playback\` carries the state itself.
 - **rooms.changed** \`{ roomId }\`, when a room is created, deleted, or turned public or
 
   private: to every socket when the room is or was public, else to its owner's sockets.
+  Also to a user's sockets when they are invited to or removed from a room.
 
   GET /v1/rooms again.
 

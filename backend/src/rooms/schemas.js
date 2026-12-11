@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { trackResponse } from '../tracks/schemas.js';
-import { safeText } from '../validation.js';
+import { inputDate, safeText } from '../validation.js';
 
 // Request and response schemas of the room routes (zod, also used for the /docs)
 
@@ -12,6 +12,14 @@ const isoDate = z.codec(z.iso.datetime({ offset: true }), z.date(), {
 const visibility = z.enum(['public', 'private']);
 const accessPolicy = z.enum(['everyone', 'invited', 'place_time']);
 const roomWindow = z.object({ start: isoDate, end: isoDate });
+// A window sent by a client: within the dates the database can hold, and not over yet
+// (a room whose window is already over could never be voted in)
+const inputWindow = z
+  .object({ start: inputDate, end: inputDate })
+  .refine((w) => w.end > new Date(), {
+    message: 'must be in the future',
+    path: ['end'],
+  });
 // iBeacon minor: one per room (the UUID and major are fixed for the whole app)
 const beaconMinor = z.number().int().min(0).max(65_535);
 
@@ -48,7 +56,7 @@ export const createRoomBody = z
     description: safeText({ max: 1000 }).nullable().default(null),
     visibility: visibility.default('public'),
     accessPolicy: accessPolicy.default('everyone'),
-    window: roomWindow.nullable().default(null),
+    window: inputWindow.nullable().default(null),
     place: roomPlace.nullable().default(null),
     beaconMinor: beaconMinor
       .nullable()
@@ -63,7 +71,7 @@ export const patchRoomBody = z
     description: safeText({ max: 1000 }).nullable().optional(),
     visibility: visibility.optional(),
     accessPolicy: accessPolicy.optional(),
-    window: roomWindow.nullable().optional(),
+    window: inputWindow.nullable().optional(),
     place: roomPlace.nullable().optional(),
     beaconMinor: beaconMinor.nullable().optional(),
   })
