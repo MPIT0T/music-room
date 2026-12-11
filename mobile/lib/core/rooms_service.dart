@@ -42,7 +42,7 @@ class RoomService {
   static const _fieldMessages = {
     'name': 'The room name needs 1 to 100 characters, without special control characters.',
     'description': 'The description is limited to 1000 characters, without special control characters.',
-    'window.end': 'The end must be after the start.',
+    'window.end': 'The end must be after the start, and in the future.',
   };
 
   Future<Room> createRoom(
