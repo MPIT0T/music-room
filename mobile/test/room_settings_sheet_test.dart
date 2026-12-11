@@ -166,8 +166,8 @@ void main() {
     await open(tester, room(), plan: Plan.free);
 
     expect(find.textContaining('need premium'), findsOneWidget);
-    await tester.tap(find.text('Private'));
-    await tester.tap(find.text('Invited vote'));
+    await tester.tap(find.text('Private · Premium'));
+    await tester.tap(find.text('Invited vote · Premium'));
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Chill');
     await tester.pump();
     await tester.tap(find.text('Save'));

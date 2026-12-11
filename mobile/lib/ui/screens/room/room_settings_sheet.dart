@@ -183,7 +183,7 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
               ),
               ButtonSegment(
                 value: 'private',
-                label: const Text('Private'),
+                label: Text(_privateLocked ? 'Private · Premium' : 'Private'),
                 icon: const Icon(Icons.lock_outline),
                 enabled: !_privateLocked,
               ),
@@ -206,7 +206,9 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
                 ),
                 ButtonSegment(
                   value: 'invited',
-                  label: const Text('Invited vote'),
+                  label: Text(
+                    _invitedLocked ? 'Invited vote · Premium' : 'Invited vote',
+                  ),
                   enabled: !_invitedLocked,
                 ),
               ],

@@ -67,11 +67,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     }
   }
 
-  Future<void> _openSettings() async {
-    await context.push('/profile/settings');
-    if (mounted) await _loadPlan();
-  }
-
   @override
   void dispose() {
     _name.dispose();
@@ -268,7 +263,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                       label: const Text(
                         'Private rooms and voting rules need premium',
                       ),
-                      onPressed: _openSettings,
+                      // go, not push: pushing a tab route over this screen duplicates the shell
+                      onPressed: () => context.go('/profile/settings'),
                     ),
                   if (_policy == AccessPolicy.placeTime) ...[
                     ListTile(

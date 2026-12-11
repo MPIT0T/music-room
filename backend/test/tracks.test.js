@@ -10,6 +10,7 @@ import { HttpProblem } from '../src/errors.js';
 const RUN = randomUUID().slice(0, 8);
 // High enough for every search of `user` across the file; only `rateUser` reaches it
 const SEARCH_LIMIT = 20;
+const STREAM_LIMIT = 5;
 
 const track = (n, title, artist) => ({
   provider: 'jamendo',
@@ -45,6 +46,7 @@ before(async () => {
     limits: {
       ...limits,
       trackSearch: { ...limits.trackSearch, name: `track-search-${RUN}`, limit: SEARCH_LIMIT },
+      trackStream: { ...limits.trackStream, name: `track-stream-${RUN}`, limit: STREAM_LIMIT },
     },
   });
   user = await createUser('user');
@@ -137,6 +139,14 @@ test('stream returns a fresh URL from the provider, never cached', async () => {
   assert.match(res.json().url, new RegExp(`^https://stream\\.test/test-${RUN}-2\\.mp3`));
   assert.equal(res.headers['cache-control'], 'no-store');
   assert.deepEqual(music.calls.at(-1), ['getStreamUrl', `test-${RUN}-2`]);
+});
+
+test('stream is rate limited per user', async () => {
+  const { id } = (await search(user, { q: 'Night Market' })).json().tracks[0];
+  for (let i = 0; i < STREAM_LIMIT; i++) {
+    assert.equal((await stream(rateUser, id)).statusCode, 200);
+  }
+  assertProblem(await stream(rateUser, id), 429, 'rate_limited');
 });
 
 test('stream: unknown id is 404, a track the provider dropped is 410', async () => {
