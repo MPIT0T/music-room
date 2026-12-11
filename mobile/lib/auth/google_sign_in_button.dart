@@ -15,13 +15,32 @@ Future<void> _initGoogle() => _initialized ??= GoogleSignIn.instance.initialize(
   serverClientId: AppConfig.googleWebClientId,
 );
 
+bool _noCredential(GoogleSignInException e) =>
+    e.description?.startsWith('No credential') ?? false;
+
+/// Old Google Play services do not understand the button request and answer "no
+/// credential", but they do understand the one-tap one, which also lists the accounts.
+@visibleForTesting
+Future<GoogleSignInAccount> googleAccount() async {
+  try {
+    return await GoogleSignIn.instance.authenticate();
+  } on GoogleSignInException catch (e) {
+    if (!_noCredential(e)) rethrow;
+    // reportAllExceptions: closing the panel must stay a "canceled", not "no credential"
+    final account = await GoogleSignIn.instance
+        .attemptLightweightAuthentication(reportAllExceptions: true);
+    if (account == null) rethrow;
+    return account;
+  }
+}
+
 /// What went wrong, in words that help fix it.
 @visibleForTesting
 String googleErrorMessage(GoogleSignInException e) {
-  final detail = e.description ?? '';
-  if (detail.startsWith('No credential')) {
-    return 'No Google account on this device. Add one in the system settings, then try again.';
+  if (_noCredential(e)) {
+    return 'No Google account found. Add one in the system settings, or update Google Play services.';
   }
+  final detail = e.description ?? '';
   final reason = detail.isEmpty ? e.code.name : detail;
   return switch (e.code) {
     GoogleSignInExceptionCode.clientConfigurationError ||
@@ -72,7 +91,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
     setState(() => _busy = true);
     try {
       await _ready;
-      final account = await GoogleSignIn.instance.authenticate();
+      final account = await googleAccount();
       final idToken = account.authentication.idToken;
       // Our session replaces Google's: signing out lets the user pick another account next time
       unawaited(GoogleSignIn.instance.signOut());
