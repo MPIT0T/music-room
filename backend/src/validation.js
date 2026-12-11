@@ -1,13 +1,18 @@
 // Shared validation of user input (zod)
 import { z } from 'zod';
 
-// Control characters, text-direction overrides (they can hide or reverse part of a name)
-// and zero-width characters with no use in a name (U+200B space, U+2060-2064, U+FEFF).
+// Control characters, text-direction overrides (they can hide or reverse part of a name),
+// zero-width characters with no use in a name (U+200B space, U+2060-2064, U+FEFF), the soft
+// hyphen, the deprecated format characters U+206A-206F, and the Hangul fillers (U+115F,
+// U+1160, U+3164, U+FFA0): letters that draw nothing, used to fake a blank name.
+// Tag characters (U+E0000-E007F) only inside a flag: after the black flag U+1F3F4, they
+// spell the subdivision flags (Scotland, Wales, England).
 // The joiners U+200C/U+200D stay: emoji sequences and some scripts need them.
-const INVISIBLE = /[\p{Cc}\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u;
-// What is left once format characters, separators and combining marks are removed:
-// a name made only of joiners or marks would show as blank
-const NOT_VISIBLE = /[\p{Cf}\p{Z}\p{M}]/gu;
+const INVISIBLE =
+  /[\p{Cc}\u00AD\u061C\u115F\u1160\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\u3164\uFEFF\uFFA0]|(?<!\u{1F3F4}[\u{E0020}-\u{E007E}]*)[\u{E0000}-\u{E007F}]/u;
+// What is left once format characters, separators, combining marks and the blank braille
+// pattern U+2800 are removed: a name made only of those would show as blank
+const NOT_VISIBLE = /[\p{Cf}\p{Z}\p{M}\u2800]/gu;
 
 // Text typed by a user and shown to others: trimmed, NFC, no invisible characters.
 // multiline lets newlines through (bio).

@@ -12,9 +12,12 @@ const VUS = Number(__ENV.VUS ?? 50);
 // (backend/src/security/limits.js): 2.5 s per iteration keeps every user under it, with margin.
 const PAUSE_SECONDS = 2.5;
 
-const data = JSON.parse(open("./.data.json"));
-const users = new SharedArray("users", () => data.users);
-const rooms = new SharedArray("rooms", () => data.rooms);
+// Parsed once, inside the SharedArray callbacks: at top level every VU would parse its own
+// copy of the file (2 MB for 1600 users), and k6 ran out of memory past ~3000 VUs.
+const load = () => JSON.parse(open("./.data.json"));
+const users = new SharedArray("users", () => load().users);
+const expiresAt = new SharedArray("expiresAt", () => [load().expiresAt])[0];
+const rooms = new SharedArray("rooms", () => load().rooms);
 
 const votesSent = new Counter("votes_sent");
 const voteMismatches = new Counter("vote_mismatches");
@@ -57,7 +60,7 @@ function roomOf(user) {
 export function setup() {
   if (users.length < VUS)
     fail(`${VUS} VUs but only ${users.length} users: rerun load-seed.js`);
-  if (new Date(data.expiresAt) < new Date(Date.now() + 3 * 60 * 1000)) {
+  if (new Date(expiresAt) < new Date(Date.now() + 3 * 60 * 1000)) {
     fail(
       "access tokens expire before the end of the test (3 min): rerun load-seed.js",
     );

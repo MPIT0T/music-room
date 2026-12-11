@@ -9,8 +9,11 @@ const VUS = Number(__ENV.VUS ?? 50);
 const HOLD_SECONDS = Number(__ENV.HOLD ?? 20);
 
 // Read once and shared by every VU instead of one copy each
-const data = JSON.parse(open('./.data.json'));
-const users = new SharedArray('users', () => data.users);
+// Parsed once, inside the SharedArray callbacks: at top level every VU would parse its own
+// copy of the file (2 MB for 1600 users), and k6 ran out of memory past ~3000 VUs.
+const load = () => JSON.parse(open('./.data.json'));
+const users = new SharedArray('users', () => load().users);
+const expiresAt = new SharedArray('expiresAt', () => [load().expiresAt])[0];
 
 export const options = {
   scenarios: {
@@ -37,7 +40,7 @@ export const options = {
 
 export function setup() {
   if (users.length < VUS) fail(`${VUS} VUs but only ${users.length} users: rerun load-seed.js`);
-  if (new Date(data.expiresAt) < new Date(Date.now() + 3 * 60 * 1000)) {
+  if (new Date(expiresAt) < new Date(Date.now() + 3 * 60 * 1000)) {
     fail('access tokens expire before the end of the test (3 min): rerun load-seed.js');
   }
 }

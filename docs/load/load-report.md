@@ -4,15 +4,16 @@ How many users the API holds at once, on the school PC used for the defense.
 
 ## Server
 
-Measured on: 06/11/2026, school PC z1r3p2.
+Measured on: 06/11/2026 (school PC z1r3p2), measured again on 11/12/2026 (school PC z1r1p1, same model) after the
+per-user rate limits.
 
 |        |                                                                                         |
 |--------|-----------------------------------------------------------------------------------------|
 | CPU    | Intel Core i7-14700, 20 cores (8 performance + 12 efficient), 28 threads, up to 5.4 GHz |
 | RAM    | 15 GiB (about 9 GiB available before the test), 4 GiB swap                              |
 | Disk   | 18 GB home partition, 6.8 GB free                                                       |
-| OS     | Ubuntu 22.04.5 LTS, kernel 6.8.0-138-generic                                            |
-| Docker | 29.7.2, no CPU or memory limit on the containers                                        |
+| OS     | Ubuntu 22.04.5 LTS, kernel 6.8.0-138-generic (6.8.0-149 on 11/12)                       |
+| Docker | 29.7.2; on 11/12 the api and db containers are capped at 1 GiB (`infra/compose.prod.yml`) |
 
 The API, MariaDB, Redis and k6 all run on this one machine (`make prod`, then `make load`), so k6 takes part of the CPU:
 the real limit is a little higher than measured.
@@ -33,54 +34,62 @@ the real limit is a little higher than measured.
   limit of 60 vote calls per user per minute (`backend/src/security/limits.js`). At the end, each track must count
   exactly one vote per user of its room (`vote_mismatches` = 0): no vote lost, none doubled.
 
-> The `vote` results below were measured on 06/11/2026, before the per-user vote limit (07/12/2026) and the pause in
-> the scenario. They must be measured again with `make load s=vote vus=<n>`.
+The scripts parse `.data.json` once, inside the `SharedArray` callbacks. Before 11/12 every VU parsed its own copy
+(2 MB at 1600 users), and k6 itself ran out of memory around 3,000 VUs: that, not the API, was the 5000 VUs limit of
+the first `connect` run.
 
 ## Results
 
-### connect
+### connect (11/12/2026)
 
-| VUs  | connect p95 | ack p95 | errors | verdict                              |
-|------|-------------|---------|--------|--------------------------------------|
-| 400  | 2 ms        | 2 ms    | 0.00%  | ok                                   |
-| 800  | 2 ms        | 2 ms    | 0.00%  | ok                                   |
-| 1600 | 2 ms        | 3 ms    | 0.00%  | ok                                   |
-| 5000 | -           | -       | -      | k6 killed (out of memory, error 137) |
+| VUs   | connect p95 | ack p95 | errors | verdict                                                    |
+|-------|-------------|---------|--------|------------------------------------------------------------|
+| 5000  | 7 ms        | 3 ms    | 0.00%  | ok                                                         |
+| 7500  | 11 ms       | 3 ms    | 0.00%  | ok (api 71 % CPU, 375 MiB)                                 |
+| 10000 | 3.89 s      | 48 ms   | 49.8%  | fail: k6 at ~1950 % CPU saturates the machine, api at 29 % |
 
-### vote
+On 06/11 (k6 still parsing the data per VU): 400, 800 and 1600 VUs ok with p95 2-3 ms; 5000 killed k6 (out of memory).
+
+### vote (11/12/2026, 2.5 s pause, under the vote limit)
 
 | VUs  | vote p95  | errors | votes sent | vote_mismatches | verdict          |
 |------|-----------|--------|------------|-----------------|------------------|
-| 50   | 16.45 ms  | 0.00%  | 187695     | 0               | ok               |
-| 100  | 33.85 ms  | 0.00%  | 185656     | 0               | ok               |
-| 200  | 60.02 ms  | 0.00%  | 192040     | 0               | ok               |
-| 400  | 128 ms    | 0.00%  | 182426     | 0               | ok               |
-| 800  | 238.96 ms | 0.00%  | 188818     | 0               | ok               |
-| 1600 | 485.05 ms | 0.00%  | 187030     | 0               | ok               |
-| 1800 | 592.85 ms | 0.00%  | 179616     | 0               | fail (p95>500ms) |
+| 400  | 17.31 ms  | 0.00%  | 14922      | 0               | ok               |
+| 1600 | 89.99 ms  | 0.00%  | 59074      | 0               | ok               |
+| 3200 | 170.72 ms | 0.00%  | 116675     | 0               | ok               |
+| 4000 | 316.3 ms  | 0.00%  | 138268     | 0               | ok               |
+| 4500 | 515.68 ms | 0.00%  | 143082     | 0               | fail (p95>500ms) |
+| 5000 | 905.58 ms | 0.00%  | 140312     | 0               | fail (p95>500ms) |
+| 7000 | 1.8 s     | 0.00%  | 152832     | 0               | fail (p95>500ms) |
+
+On 06/11 the scenario voted as fast as the API answered (no pause, no vote limit yet): 1600 VUs ok at p95 485 ms,
+1800 failed. Each of those users sent ~30 votes/s, far more than a real user can.
 
 ## Final figure
 
-The API holds **1600 users voting at the same time** with p95 < 500 ms and zero errors.
+The API holds **4000 users voting at the same time** (each at the pace the vote limit allows) with p95 = 316 ms, zero
+errors and no vote lost or doubled.
 
-The API also holds **at least 1600 users connected at the same time** with p95 = 2ms and zero errors. The limit was not
-reached, k6 ran out of memory first.
+The API holds **7500 users connected at the same time** with p95 = 11 ms and zero errors. Past that, the load generator
+running on the same machine is the limit, not the API.
 
 ## Bottleneck
 
 ### Vote scenario
 
-The API process is the bottleneck: ~135 % CPU in `docker stats` at every step (Node runs our code on one thread), while
-MariaDB and Redis stay low and memory stays under 20 %. Throughput is flat, ~1,870 votes/s (~3,750 requests/s) from 50
-to 1800 VUs: the API is saturated from 50 VUs on, extra users only wait in line, so p95 grows with the VU count. Even
+On 11/12, past 4000 VUs, the API process is at ~140-155 % CPU (Node runs our code on one thread) and MariaDB at
+~90-95 %; Redis stays under 10 % and memory under 400 MiB. Throughput levels off at ~1,350-1,500 votes/s (~2,800
+requests/s): extra users only wait in line, so p95 grows with the VU count. (06/11, no pause: flat ~1,870 votes/s,
+the API saturated from 50 VUs on.) Even
 past the limit (1800 VUs) `vote_mismatches` stays 0: no vote is lost or doubled under saturation. Next step to go
 further: several API instances (Node cluster or containers behind a proxy). State lives in MariaDB and Redis and
 Socket.IO uses the Redis adapter, so nothing blocks it.
 
 ### Connect Scenario
 
-The connect scenario is way less demanding on the CPU/memory usage of the containers. We couldn't find a p95<500ms limit
-on the API or DB containers, because k6 was running out of RAM and CPU first.
+The connect scenario is far lighter for the containers: at 7500 listeners the API uses 71 % CPU and 375 MiB. At 10000,
+k6 takes ~1950 % CPU on the same 28-thread machine and half the connections fail while the API sits at 29 %: the limit
+is the load generator. Measuring further needs k6 on another machine.
 
 ## Limits of this test
 
