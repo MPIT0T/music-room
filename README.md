@@ -109,6 +109,15 @@ network open `http://<this computer>:5000`; the app calls the API on the compute
 computers needs `chrome://flags/#unsafely-treat-insecure-origin-as-secure` set to `http://<this computer>:5000`,
 otherwise the session is not kept. Google sign-in only works on `localhost`.
 
+### One backend, several computers
+
+Computer A runs `make prod` (or `make dev`). The others run the app against it, in Chrome or on an emulator:
+
+```sh
+make mobile API_URL=http://<computer A>:3000              # emulator or phone if connected, else Chrome
+make mobile API_URL=http://<computer A>:3000 d=chrome     # Chrome
+```
+
 ## Production
 
 ```sh
@@ -120,7 +129,7 @@ make stop      # stop it, the data is kept
 
 Run `make prod` again after a `git pull` to rebuild. Compared with dev, the prod stack runs `NODE_ENV=production`
 without dev dependencies, has no Mailpit and no `/dev` playground, does not publish the MariaDB and Redis ports, and
-rotates the db and api logs (`infra/compose.prod.yml`). CORS stays off unless `CORS_ORIGINS` is set in `.env`.
+rotates the db and api logs (`infra/compose.prod.yml`).
 
 ### Load test
 
@@ -150,7 +159,7 @@ at the same time with p95 < 500 ms**, no error, no vote lost or doubled. Method,
 | `GOOGLE_CLIENT_ID_WEB`            | Google OAuth "Web application" client: Google sign-in on the web, and `serverClientId` of the Android app. `make mobile` and `make share` pass it to the app at build time. |
 | `GOOGLE_CLIENT_ID_ANDROID`        | Google OAuth "Android" client, bound to the package name `com.example.music_room` and the SHA-1 of the signing key.                                                         |
 | `APP_BASE_URL`                    | Address used in email links. Empty in dev: `http://<this computer>:3000`, derived from the hostname by the `Makefile`.                                                      |
-| `CORS_ORIGINS`                    | Browser origins allowed to call the API. Empty in dev: `http://localhost:5000`, `http://<this computer>:5000` and `http://<its IP>:5000`. Empty in prod: CORS off.                                  |
+| `CORS_ORIGINS`                    | Browser origins allowed to call the API. Empty: `http://localhost:5000`, `http://<this computer>:5000` and `http://<its IP>:5000`. Same in dev and prod.                                  |
 | `LOG_LEVEL`                       | `info` by default.                                                                                                                                                          |
 | `SMTP_*`, `MAIL_FROM`             | Commented out: only for a real mail server in production (TLS required).                                                                                                    |
 
@@ -159,7 +168,7 @@ sign-in answers `503 oauth_unavailable` and the rest of the app works.
 
 ### Backend address in the app
 
-By default the Android app calls `http://localhost:3000` (forwarded by `adb reverse`), and the web app calls port 3000 of
+If `APP_BASE_URL` is set in `.env`, `make mobile` and `make share` make it the app's default address. Otherwise the Android app calls `http://localhost:3000` (forwarded by `adb reverse`), and the web app calls port 3000 of
 the computer that served it. The address can be changed in the app, for example to reach a laptop on the same Wi-Fi:
 
 - before login: the settings icon ("Server address") on the welcome screen;

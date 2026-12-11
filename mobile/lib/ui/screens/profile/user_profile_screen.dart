@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:music_room/core/realtime_service.dart';
 import 'package:music_room/core/services.dart';
 import 'package:music_room/data/models/friend.dart';
 import 'package:music_room/data/models/profile.dart';
@@ -33,11 +36,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Friendship? _friendship; // null on my own profile: no friend button
   String? _error;
   bool _busy = false;
+  late final StreamSubscription<RealtimeEvent> _eventsSub;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _eventsSub = realtimeService.events
+        .where((e) => e.event == 'friends.changed' || e.event == 'reconnected')
+        .listen((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _eventsSub.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -75,12 +88,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 
-  /// Runs a friend action, confirms it with [done], then reloads: becoming
+  /// Runs a friend action, shows what it says it did, then reloads: becoming
   /// friends or not changes what the profile shows.
-  Future<void> _act(Future<void> Function() action, String done) async {
+  Future<void> _act(Future<String> Function() action) async {
     setState(() => _busy = true);
     try {
-      await action();
+      final done = await action();
       if (!mounted) return;
       _show(done);
       await _load();
@@ -90,6 +103,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  // The same call asks or accepts: the answer tells which one happened, since the
+  // other may have asked, or cancelled, in the meantime
+  Future<void> _add(String id) => _act(
+    () async => await _friends.add(id)
+        ? 'You are now friends.'
+        : 'Friend request sent.',
+  );
+
+  Future<void> _remove(String id, String done) => _act(() async {
+    await _friends.remove(id);
+    return done;
+  });
 
   Future<void> _confirmRemove(UserProfile user) async {
     final confirmed = await showDialog<bool>(
@@ -110,7 +136,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       ),
     );
     if (confirmed == true) {
-      await _act(() => _friends.remove(user.id), 'Friend removed.');
+      await _remove(user.id, 'Friend removed.');
     }
   }
 
@@ -189,7 +215,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           label: 'Add friend',
           icon: Icons.person_add_alt,
           isLoading: _busy,
-          onPressed: () => _act(() => _friends.add(id), 'Friend request sent.'),
+          onPressed: () => _add(id),
         ),
       ],
       Friendship.outgoing => [
@@ -202,8 +228,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           label: 'Cancel request',
           variant: .secondary,
           isLoading: _busy,
-          onPressed: () =>
-              _act(() => _friends.remove(id), 'Friend request cancelled.'),
+          onPressed: () => _remove(id, 'Friend request cancelled.'),
         ),
       ],
       Friendship.incoming => [
@@ -211,14 +236,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           label: 'Accept request',
           icon: Icons.check,
           isLoading: _busy,
-          onPressed: () => _act(() => _friends.add(id), 'You are now friends.'),
+          onPressed: () => _add(id),
         ),
         const SizedBox(height: Space.sm),
         AppButton(
           label: 'Decline',
           variant: .secondary,
           isLoading: _busy,
-          onPressed: () => _act(() => _friends.remove(id), 'Request declined.'),
+          onPressed: () => _remove(id, 'Request declined.'),
         ),
       ],
       Friendship.accepted => [

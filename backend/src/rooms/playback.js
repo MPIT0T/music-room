@@ -75,6 +75,28 @@ export async function clearActiveDevice(redis, roomId) {
   await redis.del(deviceKey(roomId));
 }
 
+// Stops the clock of a playing room. Returns the new state, null if it was not playing.
+async function pause(redis, roomId, now) {
+  const raw = await redis.get(key(roomId));
+  const saved = raw ? JSON.parse(raw) : null;
+  if (saved == null || !saved.playing) return null;
+
+  const positionMs = saved.positionMs + Math.max(0, now.getTime() - Date.parse(saved.at));
+  const state = { ...saved, playing: false, positionMs, at: now };
+  await redis.set(key(roomId), JSON.stringify(state), 'EX', TTL_SECONDS);
+  return state;
+}
+
+// The playing device leaves the room: paused where it was, and no device plays it any more,
+// so a delegate cannot restart it. False if this device was not the playing one.
+// shortcut: not atomic with a transfer happening at the same instant, use a Lua script if seen
+export async function releaseActiveDevice(redis, roomId, deviceId, now = new Date()) {
+  if ((await readActiveDevice(redis, roomId)) !== deviceId) return false;
+  await pause(redis, roomId, now);
+  await clearActiveDevice(redis, roomId);
+  return true;
+}
+
 // Called when a device loses its last socket: pauses every room it plays.
 // Returns [{ roomId, playback }] for the rooms that changed.
 export async function pauseRoomsOfDevice(redis, deviceId, now = new Date()) {
@@ -85,14 +107,8 @@ export async function pauseRoomsOfDevice(redis, deviceId, now = new Date()) {
       await redis.srem(roomsKey(deviceId), roomId);
       continue;
     }
-    const raw = await redis.get(key(roomId));
-    const saved = raw ? JSON.parse(raw) : null;
-    if (saved == null || !saved.playing) continue;
-
-    const positionMs = saved.positionMs + Math.max(0, now.getTime() - Date.parse(saved.at));
-    const state = { ...saved, playing: false, positionMs, at: now };
-    await redis.set(key(roomId), JSON.stringify(state), 'EX', TTL_SECONDS);
-    paused.push({ roomId, playback: state });
+    const playback = await pause(redis, roomId, now);
+    if (playback) paused.push({ roomId, playback });
   }
   return paused;
 }

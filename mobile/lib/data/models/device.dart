@@ -8,6 +8,7 @@ class Device {
     this.platform = 'android',
     this.online = false,
     this.current = false,
+    this.signedIn = true,
   });
 
   final String id;
@@ -15,6 +16,7 @@ class Device {
   final String platform;
   final bool online; // at least one socket of the device is connected
   final bool current; // the device that asked
+  final bool signedIn;
 
   factory Device.fromJson(Map<String, dynamic> j) => Device(
     id: j['id'] as String,
@@ -22,6 +24,7 @@ class Device {
     platform: j['platform'] as String? ?? 'android',
     online: j['online'] as bool? ?? false,
     current: j['current'] as bool? ?? false,
+    signedIn: j['signedIn'] as bool? ?? true,
   );
 }
 
@@ -40,6 +43,35 @@ class Delegation {
 
   factory Delegation.fromJson(Map<String, dynamic> j) => Delegation(
     user: UserSummary.fromJson(j),
+    expiresAt: j['expiresAt'] == null
+        ? null
+        : DateTime.parse(j['expiresAt'] as String),
+  );
+}
+
+/// A friend's device that I may control (GET /v1/delegations).
+class ControlledDevice {
+  const ControlledDevice({
+    required this.deviceId,
+    required this.deviceName,
+    required this.owner,
+    this.online = false,
+    this.expiresAt,
+  });
+
+  final String deviceId;
+  final String deviceName;
+  final UserSummary owner;
+  final bool online;
+
+  /// null: until the owner removes it
+  final DateTime? expiresAt;
+
+  factory ControlledDevice.fromJson(Map<String, dynamic> j) => ControlledDevice(
+    deviceId: j['deviceId'] as String,
+    deviceName: j['deviceName'] as String,
+    owner: UserSummary.fromJson(j['owner'] as Map<String, dynamic>),
+    online: j['online'] as bool? ?? false,
     expiresAt: j['expiresAt'] == null
         ? null
         : DateTime.parse(j['expiresAt'] as String),

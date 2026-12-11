@@ -81,6 +81,8 @@ class _RoomScreenState extends State<RoomScreen> {
     // ponytail: no unsubscribe, MyRoomsScreen below shares this room and the set has no counter
     _eventsSub.cancel();
     _player.dispose();
+    // Offline, the server pauses the room by itself when the socket drops
+    queueService.releasePlayback(widget.roomId).ignore();
     super.dispose();
   }
 
@@ -97,6 +99,11 @@ class _RoomScreenState extends State<RoomScreen> {
       return true;
     } on QueueFailure catch (e) {
       _showMessage(e.message);
+      // A refusal means the screen is out of date (delegation ended, track changed...)
+      if (e.code != 'network_error' && e.code != 'rate_limited') {
+        _load();
+        _loadPlayback();
+      }
     } on LocationFailure catch (e) {
       _showMessage(e.message);
     }

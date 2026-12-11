@@ -53,6 +53,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         fillHeight: true,
         child: Form(
           key: _formKey,
+          autovalidateMode: .onUserInteractionIfError,
           child: Column(
             crossAxisAlignment: .stretch,
             children: [
@@ -69,9 +70,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 keyboardType: .emailAddress,
                 textInputAction: .done,
                 autofillHints: const [AutofillHints.email],
-                validator: (value) => (value == null || value.isEmpty)
-                    ? 'Enter your email'
-                    : null,
+                validator: validateEmail,
                 onFieldSubmit: (_) => _submit(),
               ),
               if (_linkSent) ...[

@@ -97,11 +97,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   Future<void> _load() async {
     try {
-      // Both calls run at the same time; the screen waits for the slower one
-      final (friends, requests) = await (
-        _service.list(),
-        _service.requests(),
-      ).wait;
+      // Both calls run at the same time. Not a record .wait: it wraps a failure in a
+      // ParallelWaitError, which would not be caught below
+      final requestsCall = _service.requests()..ignore();
+      final friends = await _service.list();
+      final requests = await requestsCall;
       if (!mounted) return;
       setState(() {
         _friends = friends;
@@ -199,6 +199,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
+                      TextButton(onPressed: _load, child: const Text('Retry')),
                       const SizedBox(height: Space.section),
                     ],
                     if (_incoming.isNotEmpty) ...[
@@ -243,11 +244,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         ),
                       const SizedBox(height: Space.section),
                     ],
-                    Text(
-                      'Your friends - ${_friends.length}',
-                      style: tt.titleMedium,
-                    ),
-                    if (_friends.isEmpty)
+                    // Not loaded is not the same as no friend: say nothing then
+                    if (_error == null || _friends.isNotEmpty)
+                      Text(
+                        'Your friends - ${_friends.length}',
+                        style: tt.titleMedium,
+                      ),
+                    if (_error == null && _friends.isEmpty)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: Space.lg),
                         child: Text('No friends yet.'),

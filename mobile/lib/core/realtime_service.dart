@@ -37,6 +37,10 @@ class RealtimeService {
 
   Stream<RealtimeEvent> get events => _events.stream;
 
+  /// An event the app noticed by itself (a delegation expired): screens react as if the
+  /// server had sent it.
+  void announce(String event) => _events.add(RealtimeEvent(event: event));
+
   void connect() {
     if (_socket != null) return;
 
@@ -83,6 +87,19 @@ class RealtimeService {
     if (_roomIds.remove(roomId) && (_socket?.connected ?? false)) {
       _socket!.emit('unsubscribe', {'roomId': roomId});
     }
+  }
+
+  /// The server address changed: the socket moves to it, keeping the subscriptions.
+  void reconnect() {
+    // Signed out: connect() will read the new address
+    if (_socket == null) return;
+    _retry?.cancel();
+    _socket!.dispose();
+    _socket = null;
+    _retried = false;
+    // Screens reload once connected: what they show came from the previous server
+    _wasConnected = true;
+    connect();
   }
 
   void disconnect() {

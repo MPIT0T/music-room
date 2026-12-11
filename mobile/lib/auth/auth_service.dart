@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:music_room/auth/session_store.dart';
 import 'package:music_room/core/api_client.dart';
+import 'package:music_room/core/client_info.dart';
 
 enum SignInResult { existing, created }
 
@@ -36,13 +37,20 @@ class AuthService {
     'invalid_credentials': 'Wrong email or password.',
     'email_not_verified': 'Verify your email first: check your inbox.',
     'rate_limited': 'Too many attempts. Please wait a few minutes.',
-    'validation_failed':
-        'Check the form: the password needs 8 to 128 characters.',
+    'validation_failed': 'Some fields are invalid. Check the form.',
+  };
+
+  static const _fieldMessages = {
+    'email': 'Enter a valid email address.',
+    'password': 'The password needs 8 to 128 characters.',
+    'displayName': 'The display name needs 1 to 50 characters, without special control characters.',
   };
 
   static AuthFailure _failure(ApiException e) => AuthFailure(
     e.code,
-    _messages[e.code] ?? 'Something went wrong. Please try again.',
+    _fieldMessages[e.fields.firstOrNull] ??
+        _messages[e.code] ??
+        'Something went wrong. Please try again.',
   );
 
   /// Exchanges a Google ID token for a Music Room session (POST /v1/sessions/oauth).
@@ -52,7 +60,7 @@ class AuthService {
       final res = await _api.postJson('/v1/sessions/oauth', {
         'provider': 'google',
         'idToken': idToken,
-        'device': currentDevice(),
+        'device': await currentDevice(),
         'deviceId': ?deviceId,
       });
       await _store.save(res.body);
@@ -70,7 +78,7 @@ class AuthService {
       final res = await _api.postJson('/v1/sessions', {
         'email': email.trim(),
         'password': password,
-        'device': currentDevice(),
+        'device': await currentDevice(),
         'deviceId': ?deviceId,
       });
       await _store.save(res.body);
@@ -175,10 +183,18 @@ class AuthService {
 
 /// The `device` object of the contract. kIsWeb first: dart:io Platform does not exist on web.
 @visibleForTesting
-Map<String, String> currentDevice() {
-  if (kIsWeb) return {'name': 'Web browser', 'platform': 'web'};
-  return switch (defaultTargetPlatform) {
-    TargetPlatform.iOS => {'name': 'iPhone', 'platform': 'ios'},
-    _ => {'name': 'Android phone', 'platform': 'android'},
-  };
+Future<Map<String, String>> currentDevice() async {
+  final (fallback, platform) = kIsWeb
+      ? ('Web browser', 'web')
+      : switch (defaultTargetPlatform) {
+          TargetPlatform.iOS => ('iPhone', 'ios'),
+          _ => ('Android phone', 'android'),
+        };
+  var name = fallback;
+  try {
+    name = await deviceModelName();
+  } catch (_) {
+    // No answer from the platform (tests): the generic name will do
+  }
+  return {'name': name, 'platform': platform};
 }

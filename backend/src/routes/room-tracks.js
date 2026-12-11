@@ -14,6 +14,7 @@ import {
   clearPlayback,
   readActiveDevice,
   readPlayback,
+  releaseActiveDevice,
   writeActiveDevice,
   writePlayback,
 } from '../rooms/playback.js';
@@ -332,6 +333,33 @@ export default async function roomTracksRoutes(app) {
       logCommand(request, room, activeDeviceId, request.body.playing ? 'play' : 'pause', {
         positionMs: request.body.positionMs,
       });
+      return reply.code(204).send();
+    },
+  );
+
+  const releaseSchema = {
+    tags: ['rooms'],
+    summary: 'Stop playing a room on this device',
+    description:
+      'Called by the playing device when it leaves the room. The playback is paused and the ' +
+      'room has no playing device any more: friends cannot restart it (403 no_active_device) ' +
+      'until an owner device plays again. Subscribers receive `room.playback` with ' +
+      '`activeDeviceId: null`. Does nothing if the caller is not the playing device.',
+    security: [{ bearerAuth: [] }],
+    params: roomParams,
+    response: { 204: z.null().describe('Released'), ...problems(401, 404, 429) },
+  };
+
+  app.delete(
+    '/v1/rooms/:id/playback/device',
+    { schema: releaseSchema, preHandler: controlLimit },
+    async (request, reply) => {
+      const { room } = await visibleRoomOr404(request);
+      if (await releaseActiveDevice(app.redis, room.id, request.deviceId)) {
+        const playing = await findPlaying(app.db, room.id);
+        emitPlayback(app.io, room.id, await readPlayback(app.redis, room.id, playing), null);
+        logCommand(request, room, null, 'release');
+      }
       return reply.code(204).send();
     },
   );
