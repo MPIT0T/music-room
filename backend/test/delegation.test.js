@@ -22,6 +22,7 @@ const fakeIo = {
   in: (target) => ({
     socketsLeave: (channel) => sent.push({ in: target, leave: channel }),
     fetchSockets: async () => (online.has(target) ? [{ id: 'socket' }] : []),
+    disconnectSockets: () => sent.push({ in: target, disconnect: true }),
   }),
 };
 
@@ -406,10 +407,34 @@ test('two remotes skip the same track at once: one skip, the other gets 409 stal
   await app.db.query('DELETE FROM tracks WHERE id IN (?)', [extra]);
 });
 
+test("signing a device out remotely ends its session; someone else's device is 404", async () => {
+  const user = await createUser('lost', ['tablet', 'stolen']);
+  const stolen = user.devices.stolen.id;
+  await app.db.query(
+    "UPDATE devices SET refresh_hash = 'h', refresh_expires_at = NOW(3) + INTERVAL 1 DAY WHERE id = ?",
+    [stolen],
+  );
+
+  assertProblem(
+    await request(as(users.stranger), 'DELETE', `/v1/devices/${stolen}`),
+    404,
+    'not_found',
+  );
+  sent.length = 0;
+  const res = await request(as(user, 'tablet'), 'DELETE', `/v1/devices/${stolen}`);
+
+  assert.equal(res.statusCode, 204, res.body);
+  assert.deepEqual(sent, [{ in: `device:${stolen}`, disconnect: true }]);
+  const { devices } = (await request(as(user, 'tablet'), 'GET', '/v1/devices')).json();
+  assert.equal(devices.find((d) => d.id === stolen).signedIn, false);
+  await app.db.query('DELETE FROM users WHERE id = ?', [user.id]);
+});
+
 test('device and delegation routes need an access token', async () => {
   for (const [method, url] of [
     ['GET', '/v1/devices'],
     ['PATCH', `/v1/devices/${pc()}`],
+    ['DELETE', `/v1/devices/${pc()}`],
     ['GET', `/v1/devices/${pc()}/delegations`],
     ['PUT', `/v1/devices/${pc()}/delegations/${users.friend.id}`],
     ['DELETE', `/v1/devices/${pc()}/delegations/${users.friend.id}`],
@@ -420,6 +445,23 @@ test('device and delegation routes need an access token', async () => {
 });
 
 // The playing device goes offline (app closed)
+
+test('playing device offline: someone without a delegation gets 403, not the device state', async () => {
+  const room = await playingRoom('pc');
+  online.delete(`device:${pc()}`);
+
+  const pause = { playing: false, positionMs: 0 };
+  assertProblem(
+    await request(as(users.stranger), 'PUT', `/v1/rooms/${room.id}/playback`, pause),
+    403,
+    'not_delegated',
+  );
+  assertProblem(
+    await request(as(users.stranger), 'POST', `/v1/rooms/${room.id}/skip`),
+    403,
+    'not_delegated',
+  );
+});
 
 test('playing device offline: a friend gets 409, an owner device takes over', async () => {
   const room = await playingRoom('pc');

@@ -17,7 +17,7 @@ EMAIL=<compte de test> PASSWORD=<son mot de passe> node docs/demos/refresh-reuse
 
 | # | Menace | Protection principale | Reste |
 |---|---|---|---|
-| 1 | Brute force du mot de passe | 5 essais / 15 min par IP + email, argon2id | Limiteur ouvert si Redis tombe |
+| 1 | Brute force du mot de passe | 5 essais / 15 min par IP + email, 20 par email toutes IP confondues, argon2id | Limiteur ouvert si Redis tombe |
 | 2 | Vol de session | Refresh token à usage unique, réutilisation détectée | Jeton d'accès valide 15 min |
 | 3 | Énumération des comptes | Mêmes réponses que le compte existe ou non | Un identifiant connu se vérifie |
 | 4 | IDOR (accès aux données d'autrui) | Droits vérifiés à chaque requête, identifiants UUIDv7 | Abonnés d'une room devenue privée |
@@ -33,11 +33,12 @@ Les risques assumés (HTTP sans TLS, GPS falsifiable, jeton valide après décon
 **Attaque.** Essayer des mots de passe en boucle sur `POST /v1/sessions` pour un email connu, ou essayer un mot de passe courant sur beaucoup d'emails (credential stuffing).
 
 **Protection.**
-- Deux compteurs Redis par tentative, comptés **avant** argon2 (`backend/src/routes/sessions.js`, `backend/src/security/limits.js`) :
+- Trois compteurs Redis par tentative, comptés **avant** argon2 (`backend/src/routes/sessions.js`, `backend/src/security/limits.js`) :
   - `login` : 5 essais par couple IP + email toutes les 15 min ;
-  - `loginIp` : 50 essais par IP toutes les 15 min (une salle de 42 partage une seule IP publique).
+  - `loginIp` : 50 essais par IP toutes les 15 min (une salle de 42 partage une seule IP publique) ;
+  - `loginEmail` : 20 essais par email toutes les 15 min, **quelle que soit l'IP**. Un attaquant qui dispose de beaucoup d'IP reste plafonné sur un même compte.
 - Au-delà : `429 rate_limited` avec `Retry-After`, **même avec le bon mot de passe**. Un attaquant ne peut donc pas savoir si son 6e essai était le bon.
-- Une connexion réussie remet le compteur du couple à zéro.
+- Une connexion réussie remet les compteurs du couple et de l'email à zéro.
 - Hachage argon2id (19 Mio, 2 passes, `backend/src/auth/passwords.js`) : chaque essai coûte cher même hors limite.
 - Les clés Redis sont des hachés SHA-256 : ni email ni IP en clair dans Redis.
 - Mêmes limites sur le mot de passe actuel demandé pour le changer ou lier Google : 5 essais / 15 min par utilisateur (`backend/src/auth/current-password.js`).
@@ -46,7 +47,8 @@ Les risques assumés (HTTP sans TLS, GPS falsifiable, jeton valide après décon
 
 **Ce qui reste.**
 - **Si Redis est indisponible, le limiteur laisse passer** (`backend/src/security/rate-limit.js`). Choix assumé : une panne de cache ne doit pas bloquer tout le monde. Argon2 continue de ralentir les essais pendant la panne.
-- Un attaquant qui dispose de beaucoup d'IP contourne `loginIp`. La limite par couple IP + email protège quand même chaque compte.
+- Un attaquant qui dispose de beaucoup d'IP contourne `loginIp`, mais `loginEmail` le plafonne à 20 essais / 15 min par compte.
+- Revers de `loginEmail` : un attaquant peut bloquer la connexion d'une victime pendant 15 min en épuisant son compteur. Choix assumé : un blocage temporaire vaut mieux qu'un mot de passe deviné. Les sessions déjà ouvertes de la victime ne sont pas touchées.
 - `trustProxy` n'est pas activé : l'IP vue est celle de la connexion TCP. C'est juste tant qu'il n'y a pas de reverse proxy. Si on en ajoute un, il faudra l'activer, sinon tous les clients partageront l'IP du proxy.
 
 ## 2. Vol de session et rotation des refresh tokens
@@ -56,7 +58,7 @@ Les risques assumés (HTTP sans TLS, GPS falsifiable, jeton valide après décon
 **Protection.**
 - Jeton d'accès : JWT HS256 de **15 min**, signé avec `JWT_SECRET` (32 caractères minimum, sinon l'API refuse de démarrer). Algorithme, émetteur et audience sont imposés à la vérification (`backend/src/auth/tokens.js`).
 - Refresh token : 32 octets aléatoires, valable 30 jours, **stocké haché** (SHA-256) en base. Une fuite de la base ne donne pas de session utilisable.
-- Une session par appareil (table `devices`) : on peut en révoquer une sans toucher aux autres.
+- Une session par appareil (table `devices`) : on peut en révoquer une sans toucher aux autres. Pour un téléphone perdu ou volé, `DELETE /v1/devices/:id` le déconnecte à distance depuis un autre appareil (refresh token effacé, sockets fermés).
 - **Rotation à chaque usage** (`rotateSession`, `backend/src/auth/sessions.js`). Chaque refresh renvoie un nouveau refresh token, et l'ancien devient invalide :
   - ancien jeton rejoué **dans les 10 s** : `409 refresh_conflict`, rien n'est révoqué. C'est le cas normal de deux onglets qui rafraîchissent en même temps ;
   - ancien jeton rejoué **après 10 s** : `401 refresh_token_reused`. Le serveur révoque la session de l'appareil et ferme ses sockets. Le voleur et la victime doivent se reconnecter : la victime voit qu'il s'est passé quelque chose.

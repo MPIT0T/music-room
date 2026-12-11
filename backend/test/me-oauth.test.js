@@ -43,6 +43,7 @@ before(async () => {
     limits: {
       login: { name: `login-${RUN}`, limit: 5, windowSeconds: 900 },
       loginIp: { name: `login-ip-${RUN}`, limit: 50, windowSeconds: 900 },
+      loginEmail: { name: `login-email-${RUN}`, limit: 50, windowSeconds: 900 },
       changePassword: { name: `change-${RUN}`, limit: 5, windowSeconds: 900 },
     },
   });

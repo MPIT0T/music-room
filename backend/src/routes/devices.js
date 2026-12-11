@@ -3,6 +3,8 @@
 import { z } from 'zod';
 import { HttpProblem, problems } from '../errors.js';
 import { requireAuth } from '../auth/guards.js';
+import { clearRefresh } from '../auth/sessions.js';
+import { disconnectDevice } from '../auth/sockets.js';
 import { withTransaction } from '../db/tx.js';
 import { canDelegateTo, canManageDelegations, canRevoke } from '../delegation/access.js';
 import { emitDelegationsChanged } from '../delegation/events.js';
@@ -85,6 +87,26 @@ export default async function devicesRoutes(app) {
       throw new HttpProblem(404, 'not_found');
     }
     return present(await findDevice(app.db, request.params.id), request);
+  });
+
+  const signOutSchema = {
+    tags: ['devices'],
+    summary: 'Sign one of my devices out',
+    description:
+      'For a lost or stolen phone: its refresh token is erased and its sockets are closed at ' +
+      'once, so it cannot renew its session. Its access token stays valid until it expires ' +
+      '(15 min at most). The device stays listed (`signedIn: false`) with its delegations. ' +
+      '404 for a device that is not mine.',
+    security: [{ bearerAuth: [] }],
+    params: deviceParams,
+    response: { 204: z.null().describe('Device signed out'), ...problems(401, 404) },
+  };
+  app.delete('/v1/devices/:id', { schema: signOutSchema }, async (request, reply) => {
+    const device = await ownDeviceOr404(request);
+    await clearRefresh(app.db, { userId: request.userId, deviceId: device.id });
+    disconnectDevice(app, device.id);
+    request.log.info({ signedOutDeviceId: device.id }, 'device signed out');
+    return reply.code(204).send();
   });
 
   const listDelegationsSchema = {

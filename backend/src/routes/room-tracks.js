@@ -174,28 +174,31 @@ export default async function roomTracksRoutes(app) {
   // Play, pause, seek and skip are allowed to the owner (any of their devices) and to friends
   // the active device is delegated to. An owner device acting while nothing plays becomes the
   // player. Returns the active device id.
+  // The right to control is checked first: someone without it gets a 403, never a 409 that
+  // would tell them about the state of the room's devices.
   async function assertCanControl(room, request) {
     let activeId = await readActiveDevice(app.redis, room.id);
     const isOwner = request.userId === room.ownerId;
-    if (activeId == null && isOwner) {
-      activeId = await claimActiveDevice(app.redis, room.id, request.deviceId);
-    }
-    if (activeId != null && activeId !== request.deviceId) {
-      if (!(await isDeviceOnline(app.io, activeId))) {
-        if (!isOwner) throw new HttpProblem(409, 'device_offline');
-        await writeActiveDevice(app.redis, room.id, request.deviceId);
-        activeId = request.deviceId;
-      }
-    }
-    if (isOwner) return activeId;
 
-    const activeDevice = activeId == null ? null : await findDevice(app.db, activeId);
-    const delegation =
-      activeDevice == null ? null : await findDelegation(app.db, activeDevice.id, request.userId);
-    const verdict = canControl(room.ownerId, activeDevice, request.userId, delegation, {
-      now: new Date(),
-    });
-    if (!verdict.allowed) throw new HttpProblem(403, verdict.reason);
+    if (!isOwner) {
+      const activeDevice = activeId == null ? null : await findDevice(app.db, activeId);
+      const delegation =
+        activeDevice == null ? null : await findDelegation(app.db, activeDevice.id, request.userId);
+      const verdict = canControl(room.ownerId, activeDevice, request.userId, delegation, {
+        now: new Date(),
+      });
+      if (!verdict.allowed) throw new HttpProblem(403, verdict.reason);
+      if (activeId !== request.deviceId && !(await isDeviceOnline(app.io, activeId))) {
+        throw new HttpProblem(409, 'device_offline');
+      }
+      return activeId;
+    }
+
+    if (activeId == null) activeId = await claimActiveDevice(app.redis, room.id, request.deviceId);
+    if (activeId !== request.deviceId && !(await isDeviceOnline(app.io, activeId))) {
+      await writeActiveDevice(app.redis, room.id, request.deviceId);
+      activeId = request.deviceId;
+    }
     return activeId;
   }
 
@@ -320,9 +323,9 @@ export default async function roomTracksRoutes(app) {
     { schema: putPlaybackSchema, preHandler: controlLimit },
     async (request, reply) => {
       const { room } = await visibleRoomOr404(request);
+      const activeDeviceId = await assertCanControl(room, request);
       const playing = await findPlaying(app.db, room.id);
       if (playing == null) throw new HttpProblem(409, 'nothing_playing');
-      const activeDeviceId = await assertCanControl(room, request);
 
       const playback = await writePlayback(app.redis, room.id, playing, request.body);
       emitPlayback(app.io, room.id, playback, activeDeviceId);

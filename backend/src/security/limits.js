@@ -10,9 +10,13 @@ export const limits = {
   signup: { name: 'signup', limit: 30, windowSeconds: 60 * 60 },
   login: { name: 'login', limit: 5, windowSeconds: 15 * 60 },
   loginIp: { name: 'login-ip', limit: 50, windowSeconds: 15 * 60 },
+  // Every IP together, so an attacker with many IPs still has a ceiling on one account
+  loginEmail: { name: 'login-email', limit: 20, windowSeconds: 15 * 60 },
   passwordReset: { name: 'password-reset', limit: 3, windowSeconds: 60 * 60 },
   changePassword: { name: 'change-password', limit: 5, windowSeconds: 15 * 60 },
   trackSearch: { name: 'track-search', limit: 30, windowSeconds: 60 },
+  // Each call asks Jamendo with our key: one user must not drain the quota of everyone
+  trackStream: { name: 'track-stream', limit: 60, windowSeconds: 60 },
   friendRequest: { name: 'friend-request', limit: 30, windowSeconds: 60 * 60 },
   userSearch: { name: 'user-search', limit: 30, windowSeconds: 60 },
   socketConnect: { name: 'socket-connect', limit: 30, windowSeconds: 60 },

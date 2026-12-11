@@ -29,8 +29,12 @@ the real limit is a little higher than measured.
 
 - `connect`: each user opens a Socket.IO connection, subscribes to its room and stays connected. Measures how many
   listeners the server holds.
-- `vote`: each user votes for every track of its room, then removes and puts back one vote, without pause. At the end,
-  each track must count exactly one vote per user of its room (`vote_mismatches` = 0): no vote lost, none doubled.
+- `vote`: each user votes for every track of its room, then removes and puts back one vote every 2.5 s, under the API
+  limit of 60 vote calls per user per minute (`backend/src/security/limits.js`). At the end, each track must count
+  exactly one vote per user of its room (`vote_mismatches` = 0): no vote lost, none doubled.
+
+> The `vote` results below were measured on 06/11/2026, before the per-user vote limit (07/12/2026) and the pause in
+> the scenario. They must be measured again with `make load s=vote vus=<n>`.
 
 ## Results
 

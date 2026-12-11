@@ -183,6 +183,7 @@ test('unfriending removes delegations both ways, and only those', async () => {
     [annDevice, users.bob.id, bobDevice, users.ann.id, annDevice, users.cid.id],
   );
 
+  sent.length = 0;
   await del(users.bob, users.ann.id);
 
   const [rows] = await app.db.query(
@@ -190,6 +191,21 @@ test('unfriending removes delegations both ways, and only those', async () => {
     [annDevice, bobDevice],
   );
   assert.deepEqual(rows, [{ device_id: annDevice, delegate_user_id: users.cid.id }]);
+
+  // Both users hear about each delegation removed, so their apps drop the control at once
+  const revoked = sent
+    .filter((s) => s.event === 'delegations.changed')
+    .map((s) => `${s.to} ${s.data.deviceId} ${s.data.userId} ${s.data.status}`)
+    .sort();
+  assert.deepEqual(
+    revoked,
+    [
+      `user:${users.ann.id} ${annDevice} ${users.bob.id} revoked`,
+      `user:${users.bob.id} ${annDevice} ${users.bob.id} revoked`,
+      `user:${users.ann.id} ${bobDevice} ${users.ann.id} revoked`,
+      `user:${users.bob.id} ${bobDevice} ${users.ann.id} revoked`,
+    ].sort(),
+  );
 });
 
 test('errors: myself, unknown user, bad id', async () => {
