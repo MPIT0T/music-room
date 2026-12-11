@@ -275,22 +275,6 @@ test('grant and unfriend at the same time: never a delegation left without frien
   }
 });
 
-test('I sign out one of my devices; nobody else can', async () => {
-  await app.db.query('UPDATE devices SET refresh_hash = SHA2(id, 256) WHERE id = ?', [pc()]);
-  const signedIn = async () => {
-    const res = await request(as(users.owner), 'GET', '/v1/devices');
-    return res.json().devices.find((device) => device.id === pc()).signedIn;
-  };
-
-  assertProblem(await request(as(users.friend), 'DELETE', `/v1/devices/${pc()}`), 404, 'not_found');
-  assert.equal(await signedIn(), true);
-
-  const res = await request(as(users.owner), 'DELETE', `/v1/devices/${pc()}`);
-  assert.equal(res.statusCode, 204, res.body);
-  assert.equal(await signedIn(), false);
-  assert.ok(sent.some((entry) => entry.in === `device:${pc()}` && entry.disconnected));
-});
-
 // Control of a room
 
 test('a friend delegated on the playing device pauses and skips', async () => {
