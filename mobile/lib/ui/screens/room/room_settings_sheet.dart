@@ -69,9 +69,13 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
 
   bool get _isFree => _plan == Plan.free;
 
-  // A free account keeps the premium values its room already has, but cannot add new ones
-  bool get _privateLocked => _isFree && _room.visibility != 'private';
-  bool get _invitedLocked => _isFree && _room.accessPolicy != 'invited';
+  // A free owner cannot pick a premium value, but a room made on premium keeps its own
+  bool get _privateLocked =>
+      _isFree && _room.visibility != RoomVisibility.private.name;
+  bool get _invitedLocked =>
+      _isFree &&
+      !_placeTime &&
+      _room.accessPolicy != AccessPolicy.invited.apiValue;
   bool get _beaconLocked => _isFree && _room.beaconMinor == null;
 
   bool get _placeTime => _room.accessPolicy == AccessPolicy.placeTime.apiValue;
@@ -90,7 +94,7 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
       if (!mounted) return;
       setState(() {
         _plan = me.plan;
-        // Undo a premium choice made while the plan was loading
+        // Undo a premium choice made before the plan was known
         if (_privateLocked) _visibility = _room.visibility;
         if (_invitedLocked) _policy = _room.accessPolicy;
       });
@@ -339,6 +343,10 @@ class _RoomSettingsSheetState extends State<_RoomSettingsSheet> {
               selected: {_policy},
               onSelectionChanged: (s) => setState(() => _policy = s.first),
             ),
+          if (_privateLocked || _invitedLocked) ...[
+            const SizedBox(height: Space.md),
+            const Text('Private rooms and voting rules need premium'),
+          ],
           const SizedBox(height: Space.md),
           TextField(
             controller: _beacon,

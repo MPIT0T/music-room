@@ -2,13 +2,17 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// The User-Agent the API logger reads on every request (contract v1.1, subject V.6:
+/// Header carrying [buildUserAgent]: browsers do not let a page set User-Agent.
+const userAgentHeader = kIsWeb ? 'x-client' : 'user-agent';
+
+/// What the API logger reads on every request and socket (contract v1.4, subject V.6:
 /// platform, device and app version): `MusicRoom/<version> (<platform>; <model>)`.
-/// Null on web: browsers do not let a page set User-Agent.
-Future<String?> buildUserAgent() async {
-  if (kIsWeb) return null;
-  final version = (await PackageInfo.fromPlatform()).version;
+Future<String> buildUserAgent() async {
+  if (kIsWeb) {
+    return formatUserAgent(await _webVersion(), 'web', await deviceModelName());
+  }
   final devices = DeviceInfoPlugin();
+  final version = (await PackageInfo.fromPlatform()).version;
   if (defaultTargetPlatform == TargetPlatform.iOS) {
     return formatUserAgent(
       version,
@@ -19,7 +23,20 @@ Future<String?> buildUserAgent() async {
   return formatUserAgent(version, 'android', (await devices.androidInfo).model);
 }
 
-/// What tells this device apart in "My devices": its model, or the browser.
+// On web the version is downloaded (version.json) and every request waits for it:
+// a slow or failed download must not block the app
+Future<String> _webVersion() async {
+  try {
+    final info = await PackageInfo.fromPlatform().timeout(
+      const Duration(seconds: 3),
+    );
+    return info.version;
+  } catch (_) {
+    return '';
+  }
+}
+
+/// What tells this device apart in "My devices": its model, or the browser (in the logs too).
 Future<String> deviceModelName() async {
   final devices = DeviceInfoPlugin();
   if (kIsWeb) {

@@ -4,7 +4,7 @@
 import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { pub, sub, redis } from './redis.js';
-import { clientHeader, parseUserAgent } from '../logger.js';
+import { clientContext, clientHeader } from '../logger.js';
 import { MAX_SOCKETS_PER_USER, MAX_SOCKET_MESSAGE_BYTES } from '../security/limits.js';
 import { loadVisibleRoom } from '../rooms/guards.js';
 import { devBroadcastHandler } from '../dev/socket.js';
@@ -12,7 +12,7 @@ import { isDeviceOnline } from '../devices/presence.js';
 import { emitPlayback } from '../rooms/events.js';
 import { pauseRoomsOfDevice } from '../rooms/playback.js';
 
-const clientContext = (socket) => parseUserAgent(socket.handshake.headers?.['user-agent']);
+const socketContext = ({ handshake }) => clientContext(handshake.headers, handshake.auth);
 
 // Handshake: verifies the access token. Rejections are logged with a cap per IP.
 export function authenticateSocket(tokens, log, { rateLimiter, limits } = {}) {
@@ -26,7 +26,7 @@ export function authenticateSocket(tokens, log, { rateLimiter, limits } = {}) {
       const logged = await rateLimiter?.consume(limits.socketRejectedLog, socket.handshake.address);
       if (logged?.allowed !== false) {
         log?.warn(
-          { ...clientContext(socket), result: 'rejected', reason: err.message },
+          { ...socketContext(socket), result: 'rejected', reason: err.message },
           'socket handshake rejected',
         );
       }
@@ -41,7 +41,7 @@ export function limitConnections(io, { rateLimiter, limits, log }) {
     const { userId, deviceId } = socket.data;
     const refuse = (result) => {
       log?.warn(
-        { userId, deviceId, ...clientContext(socket), result },
+        { userId, deviceId, ...socketContext(socket), result },
         'socket connection refused',
       );
       next(new Error(result));
@@ -88,7 +88,7 @@ export function handleConnection(socket, { db, log, rateLimiter, limits }) {
     socketId: socket.id,
     userId,
     deviceId,
-    ...clientContext(socket),
+    ...socketContext(socket),
   });
   const connectedAt = Date.now();
 
