@@ -194,7 +194,7 @@ Ces risques sont connus et acceptés pour ce projet. Pour chacun : pourquoi, et 
 
 L'API écoute en HTTP sur le port 3000, sans reverse proxy ni certificat (`infra/compose.prod.yml`). Sur un réseau partagé, un attaquant peut lire et modifier le trafic, jetons compris.
 
-**Pourquoi.** Le projet tourne sur le réseau de l'école et sur `localhost`, sans nom de domaine pour obtenir un certificat. L'app Android en release refuse le HTTP en clair : le build de debug l'autorise pour les tests.
+**Pourquoi.** Le projet tourne sur le réseau de l'école et sur `localhost`, sans nom de domaine pour obtenir un certificat. L'app Android autorise donc le HTTP en clair, en release comme en debug (`mobile/android/app/src/main/AndroidManifest.xml`).
 
 **Pour aller plus loin.** Un reverse proxy (Caddy) avec un certificat, en activant `trustProxy` (section 1).
 
