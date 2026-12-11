@@ -100,13 +100,13 @@ test('connection and disconnection are logged with who, which device and which a
 test('a client identified in the handshake auth is logged, whatever its User-Agent', async (t) => {
   const { log, lines } = await capturedLog(t);
   const socket = fakeSocket({ 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64)' });
-  socket.handshake.auth = { client: 'MusicRoom/1.2.3 (web; Firefox 145 on Linux)' };
+  socket.handshake.auth = { client: 'MusicRoom/1.2.3 (web; firefox on Linux x86_64)' };
 
   handleConnection(socket, { db, log });
 
   const [connected] = lines();
   assert.equal(connected.platform, 'web');
-  assert.equal(connected.model, 'Firefox 145 on Linux');
+  assert.equal(connected.model, 'firefox on Linux x86_64');
   assert.equal(connected.appVersion, '1.2.3');
 });
 

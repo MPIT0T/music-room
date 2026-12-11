@@ -23,7 +23,7 @@ Base URL : `APP_BASE_URL` (dev : `http://localhost:3000`). Toutes les routes son
 | `Content-Type` | oui si corps | `application/json` | |
 | `Authorization` | routes protégées | `Bearer <accessToken>` | identifie l'utilisateur |
 | `User-Agent` | recommandé (mobile) | `MusicRoom/1.2.0 (android; Pixel 7)` | logs uniquement |
-| `X-Client` | recommandé (web) | `MusicRoom/1.2.0 (web; Chrome 142 on Linux)` | logs uniquement |
+| `X-Client` | recommandé (web) | `MusicRoom/1.2.0 (web; chrome on Linux x86_64)` | logs uniquement |
 
 Format commun à `User-Agent` et `X-Client` : `MusicRoom/<version> (<plateforme>; <modèle>)`, avec `<plateforme>` parmi `android`, `ios`, `web`. Le serveur en extrait la plateforme, le modèle et la version pour les logs (tronqués à 64 caractères, `unknown` si absents ou hors format). Ces valeurs servent au diagnostic, jamais à une décision de sécurité.
 

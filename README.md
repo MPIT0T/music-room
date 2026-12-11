@@ -221,7 +221,8 @@ pattern (never the real URL), the status and the duration. Each line also carrie
 and app version, read from the `User-Agent` the app sends: `MusicRoom/<version> (<platform>; <model>)`
 (`backend/src/logger.js`). Socket connections, subscriptions and disconnections are logged with the same fields
 (`backend/src/utils/socket.js`), read from `auth.client` in the handshake. A browser does not let the web app set its
-`User-Agent`, so it sends the same string in `X-Client`, with the browser as the model (`Chrome 142 on Linux`). Tokens, passwords and request bodies are replaced by `[REDACTED]`.
+`User-Agent`, so it sends the same string in `X-Client`, with the browser as the model (`chrome on Linux x86_64`).
+Tokens, passwords and request bodies are replaced by `[REDACTED]`.
 
 ## Tests and CI
 

@@ -10,8 +10,9 @@ const userAgentHeader = kIsWeb ? 'x-client' : 'user-agent';
 Future<String> buildUserAgent() async {
   final devices = DeviceInfoPlugin();
   if (kIsWeb) {
-    final browser = (await devices.webBrowserInfo).userAgent ?? '';
-    return formatUserAgent(await _webVersion(), 'web', browserModel(browser));
+    final browser = await devices.webBrowserInfo;
+    final model = '${browser.browserName.name} on ${browser.platform}';
+    return formatUserAgent(await _webVersion(), 'web', model);
   }
   final version = (await PackageInfo.fromPlatform()).version;
   if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -35,40 +36,6 @@ Future<String> _webVersion() async {
   } catch (_) {
     return '';
   }
-}
-
-/// "Chrome 142 on Linux" from the browser's own User-Agent. The order matters: Edge and
-/// Opera also claim to be Chrome, Chrome to be Safari, Android to be Linux.
-@visibleForTesting
-String browserModel(String userAgent) {
-  const browsers = {
-    'Firefox': r'(?:Firefox|FxiOS)/(\d+)',
-    'Samsung Internet': r'SamsungBrowser/(\d+)',
-    'Opera': r'OPR/(\d+)',
-    'Edge': r'Edg(?:e|A|iOS)?/(\d+)',
-    'Chrome': r'(?:Chrome|CriOS)/(\d+)',
-    'Safari': r'Version/(\d+).*Safari/',
-  };
-  const systems = {
-    'Android': 'Android',
-    'iPhone': 'iPhone',
-    'iPad': 'iPad',
-    'Windows': 'Windows',
-    'Mac OS X': 'macOS',
-    'CrOS': 'ChromeOS',
-    'Linux': 'Linux',
-  };
-  var browser = 'Unknown browser';
-  for (final MapEntry(key: name, value: pattern) in browsers.entries) {
-    final match = RegExp(pattern).firstMatch(userAgent);
-    if (match == null) continue;
-    browser = '$name ${match[1]}';
-    break;
-  }
-  for (final MapEntry(key: marker, value: name) in systems.entries) {
-    if (userAgent.contains(marker)) return '$browser on $name';
-  }
-  return browser;
 }
 
 /// Pure formatting, tested on its own. Characters that would break the API's parser
