@@ -85,6 +85,19 @@ class RealtimeService {
     }
   }
 
+  /// The server address changed: the socket moves to it, keeping the subscriptions.
+  void reconnect() {
+    // Signed out: connect() will read the new address
+    if (_socket == null) return;
+    _retry?.cancel();
+    _socket!.dispose();
+    _socket = null;
+    _retried = false;
+    // Screens reload once connected: what they show came from the previous server
+    _wasConnected = true;
+    connect();
+  }
+
   void disconnect() {
     _retry?.cancel();
     _socket?.dispose();
