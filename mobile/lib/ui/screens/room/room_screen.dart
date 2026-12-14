@@ -50,6 +50,7 @@ class _RoomScreenState extends State<RoomScreen> {
   RoomPlayback? _playback;
   String? _error;
   bool _isBusy = false; // a player command is in flight
+  bool _deleted = false; // the room no longer exists: no request about it can succeed
 
   @override
   void initState() {
@@ -58,6 +59,14 @@ class _RoomScreenState extends State<RoomScreen> {
     _loadAll();
     _loadMyId();
     _eventsSub = _realtime.events.listen((e) {
+      // The room is gone: leave now, reloading it would only fail with 404s
+      if (e.event == 'room.changed' &&
+          e.roomId == widget.roomId &&
+          e.change == 'deleted') {
+        _deleted = true;
+        _close();
+        return;
+      }
       // A delegation granted or removed changes canControl (the player buttons) at once;
       // the event names a device, not a room, so every open room reloads its playback
       if ((e.event == 'room.playback' && e.roomId == widget.roomId) ||
@@ -82,7 +91,8 @@ class _RoomScreenState extends State<RoomScreen> {
     _eventsSub.cancel();
     _player.dispose();
     // Offline, the server pauses the room by itself when the socket drops
-    queueService.releasePlayback(widget.roomId).ignore();
+    // (nothing to release if the room was deleted)
+    if (!_deleted) queueService.releasePlayback(widget.roomId).ignore();
     super.dispose();
   }
 
@@ -165,6 +175,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final deleted = await showRoomSettingsSheet(context, room: room);
     if (!mounted) return;
     if (deleted) {
+      _deleted = true;
       _close();
     } else {
       _loadRoom(); // the event also comes, but the answer is already here

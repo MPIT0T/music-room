@@ -9,10 +9,11 @@ import 'package:music_room/core/server_settings.dart';
 import 'package:music_room/core/api_client.dart';
 
 class RealtimeEvent {
-  RealtimeEvent({required this.event, this.roomId});
+  RealtimeEvent({required this.event, this.roomId, this.change});
 
   final String event;
   final String? roomId;
+  final String? change; // room.changed only: "queue", "members", "settings", "deleted"
 }
 
 class RealtimeService {
@@ -63,7 +64,8 @@ class RealtimeService {
     ]) {
       socket.on(event, (data) {
         final roomId = data['roomId'] as String?;
-        _events.add(RealtimeEvent(event: event, roomId: roomId));
+        final change = data['change'] as String?;
+        _events.add(RealtimeEvent(event: event, roomId: roomId, change: change));
       });
     }
 
